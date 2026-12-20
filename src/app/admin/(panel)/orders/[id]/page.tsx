@@ -13,7 +13,7 @@ export default async function AdminOrder({ params, searchParams }: PageProps<"/a
   await requireUser();
   const { id } = await params;
   const sp = await searchParams;
-  const o = getOrder({ id: Number(id) });
+  const o = await getOrder({ id: Number(id) });
   if (!o) notFound();
   const wa = whatsappLink(
     o.phone,

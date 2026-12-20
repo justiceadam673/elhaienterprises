@@ -8,8 +8,8 @@ export const metadata = { title: "First-time setup" };
 
 export default async function SetupPage() {
   await connection();
-  ensureEnvAdmin();
-  if (userCount() > 0) redirect("/admin/login");
+  await ensureEnvAdmin();
+  if ((await userCount()) > 0) redirect("/admin/login");
   return (
     <div className="admin-auth">
       <div className="admin-auth-card">

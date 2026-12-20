@@ -2,7 +2,14 @@ import "server-only";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { del, put } from "@vercel/blob";
 import { UPLOAD_DIR } from "./db";
+
+/** On Vercel the disk is read-only, so files go to Vercel Blob when BLOB_READ_WRITE_TOKEN is set. */
+export const blobEnabled = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+
+/** Vercel limits a request body to about 4.5 MB, so uploads are capped a little below that there. */
+const PLATFORM_MAX = process.env.VERCEL ? 4 * 1024 * 1024 : Infinity;
 
 export const ALLOWED: Record<string, string[]> = {
   image: [".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif"],
@@ -61,7 +68,7 @@ export async function saveUpload(
   file: File,
   opts: { area: "public" | "private"; kind: keyof typeof ALLOWED; maxBytes?: number; folder?: string },
 ) {
-  const max = opts.maxBytes ?? 8 * 1024 * 1024;
+  const max = Math.min(opts.maxBytes ?? 8 * 1024 * 1024, PLATFORM_MAX);
   if (file.size === 0) throw new Error("The file is empty.");
   if (file.size > max) throw new Error(`File is too large (max ${Math.round(max / 1024 / 1024)} MB).`);
   const ext = path.extname(file.name).toLowerCase();
@@ -76,6 +83,16 @@ export async function saveUpload(
     .slice(0, 50) || "file";
   const name = `${base}-${crypto.randomBytes(5).toString("hex")}${ext}`;
   const folder = (opts.folder || "").replace(/[^a-z0-9-]/g, "");
+  if (blobEnabled()) {
+    // Private files get an unguessable random name; only staff see the link.
+    const blob = await put(`${opts.area}/${folder ? folder + "/" : ""}${name}`, buf, {
+      access: "public",
+      addRandomSuffix: true,
+      contentType: MIME[ext] || "application/octet-stream",
+    });
+    return { path: blob.url, url: blob.url, size: buf.length };
+  }
+  if (process.env.VERCEL) throw new Error("File uploads need Vercel Blob. Connect a Blob store to this project in Vercel.");
   const dir = path.join(UPLOAD_DIR, opts.area, folder);
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, name), buf);
@@ -93,4 +110,21 @@ export function resolveUpload(area: "public" | "private", rel: string) {
   const full = path.resolve(root, rel);
   if (!full.startsWith(root + path.sep)) return null;
   return full;
+}
+
+/** Deletes a stored upload, whether it is in Vercel Blob or on local disk. */
+export async function deleteUpload(stored: string) {
+  if (!stored) return;
+  try {
+    if (/^https:\/\/.+\.blob\.vercel-storage\.com\//.test(stored)) {
+      if (blobEnabled()) await del(stored);
+      return;
+    }
+    const rel = stored.startsWith("/media/") ? stored.slice(7) : stored.replace(/^private:/, "");
+    const area = stored.startsWith("/media/") ? "public" : "private";
+    const full = resolveUpload(area, rel);
+    if (full) await fs.unlink(full);
+  } catch {
+    /* already gone */
+  }
 }

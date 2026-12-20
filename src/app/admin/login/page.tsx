@@ -8,8 +8,8 @@ export const metadata = { title: "Sign in" };
 
 export default async function LoginPage() {
   await connection();
-  ensureEnvAdmin();
-  if (userCount() === 0) redirect("/admin/setup");
+  await ensureEnvAdmin();
+  if ((await userCount()) === 0) redirect("/admin/setup");
   if (await getCurrentUser()) redirect("/admin");
   return (
     <div className="admin-auth">

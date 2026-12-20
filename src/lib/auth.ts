@@ -41,36 +41,38 @@ export function passwordProblem(pw: string): string | null {
 
 /* --------------------------------------------------------------- secrets */
 
-export function sessionSecret(): string {
+let cachedSecret: string | undefined;
+
+export async function sessionSecret(): Promise<string> {
   if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 32) return process.env.SESSION_SECRET;
+  if (cachedSecret) return cachedSecret;
   const conn = db();
-  const row = conn.prepare("SELECT value FROM settings WHERE key = '_session_secret'").get() as
-    | { value: string }
-    | undefined;
-  if (row) return row.value;
-  const secret = crypto.randomBytes(48).toString("base64url");
-  conn.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('_session_secret', ?)").run(secret);
-  return (conn.prepare("SELECT value FROM settings WHERE key = '_session_secret'").get() as { value: string }).value;
+  await conn
+    .prepare("INSERT INTO settings (key, value) VALUES ('_session_secret', ?) ON CONFLICT (key) DO NOTHING")
+    .run(crypto.randomBytes(48).toString("base64url"));
+  const row = (await conn.prepare("SELECT value FROM settings WHERE key = '_session_secret'").get()) as { value: string };
+  cachedSecret = row.value;
+  return cachedSecret;
 }
 
-function sign(payload: string) {
-  return crypto.createHmac("sha256", sessionSecret()).update(payload).digest("base64url");
+async function sign(payload: string) {
+  return crypto.createHmac("sha256", await sessionSecret()).update(payload).digest("base64url");
 }
 
 /* -------------------------------------------------------------- sessions */
 
-export function createSessionToken(userId: number, version: number) {
+export async function createSessionToken(userId: number, version: number) {
   const payload = Buffer.from(
     JSON.stringify({ u: userId, v: version, e: Date.now() + SESSION_HOURS * 3600_000 }),
   ).toString("base64url");
-  return `${payload}.${sign(payload)}`;
+  return `${payload}.${await sign(payload)}`;
 }
 
-export function readSessionToken(token: string | undefined): { u: number; v: number } | null {
+export async function readSessionToken(token: string | undefined): Promise<{ u: number; v: number } | null> {
   if (!token) return null;
   const [payload, sig] = token.split(".");
   if (!payload || !sig) return null;
-  const expected = sign(payload);
+  const expected = await sign(payload);
   if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
   try {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString());
@@ -83,7 +85,7 @@ export function readSessionToken(token: string | undefined): { u: number; v: num
 
 export async function setSession(userId: number, version: number) {
   const store = await cookies();
-  store.set(SESSION_COOKIE, createSessionToken(userId, version), {
+  store.set(SESSION_COOKIE, await createSessionToken(userId, version), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -98,9 +100,9 @@ export async function clearSession() {
 
 export async function getCurrentUser(): Promise<AdminUser | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  const data = readSessionToken(token);
+  const data = await readSessionToken(token);
   if (!data) return null;
-  const row = db()
+  const row = await db()
     .prepare("SELECT id, email, name, role, totp_secret, session_version, active FROM users WHERE id = ?")
     .get(data.u) as Record<string, unknown> | undefined;
   if (!row || !row.active || Number(row.session_version) !== data.v) return null;
@@ -123,21 +125,21 @@ export async function requireUser(role?: Role): Promise<AdminUser> {
 
 export async function logActivity(user: AdminUser | null, action: string, detail = "") {
   const ip = clientIp(await headers());
-  db()
+  await db()
     .prepare("INSERT INTO activity (user_id, user_email, action, detail, ip) VALUES (?, ?, ?, ?, ?)")
     .run(user?.id ?? null, user?.email ?? "", action, detail.slice(0, 500), ip);
 }
 
-export function userCount(): number {
-  return Number((db().prepare("SELECT COUNT(*) n FROM users").get() as { n: number }).n);
+export async function userCount(): Promise<number> {
+  return Number(((await db().prepare("SELECT COUNT(*) n FROM users").get()) as { n: number }).n);
 }
 
 /** Creates the first admin from ADMIN_EMAIL / ADMIN_PASSWORD env vars if there are no users yet. */
-export function ensureEnvAdmin() {
+export async function ensureEnvAdmin() {
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD;
-  if (!email || !password || userCount() > 0) return;
-  db()
+  if (!email || !password || (await userCount()) > 0) return;
+  await db()
     .prepare("INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, 'admin')")
     .run(email, "Administrator", hashPassword(password));
 }

@@ -9,29 +9,21 @@ A complete website for selling solar inverters, lithium batteries, solar panels 
 - **Admin dashboard** at `/admin`: products, prices, stock, orders, leads (CSV export), blog, projects, downloads, dealers, subscribers, site settings, users with roles, two-factor sign-in and an activity log
 - **SEO built in**: page titles and descriptions, Google structured data (Organization, Product with price and stock, Breadcrumbs, FAQ, Article), XML sitemap, robots.txt, social share images, RSS feed, clean URLs, fast mobile pages
 
-Built with Next.js 16, React 19 and a built-in SQLite database (no separate database server needed).
+Built with Next.js 16, React 19 and Postgres (Neon on Vercel). Uploads go to Vercel Blob on Vercel, or to local disk when self-hosted.
 
 ---
 
 ## 1. Run it on your computer
 
-You need **Node.js 22.13 or newer** (https://nodejs.org).
+You need **Node.js 20.9+** and a Postgres database. The easiest option is a free Neon database (neon.tech); you can use a separate "dev" branch of your live database.
 
 ```bash
 npm install
-cp .env.example .env        # then open .env and fill in at least ADMIN_EMAIL and ADMIN_PASSWORD
+cp .env.example .env        # fill in DATABASE_URL, ADMIN_EMAIL and ADMIN_PASSWORD
 npm run dev
 ```
 
-Open http://localhost:3000 for the website and http://localhost:3000/admin for the dashboard.
-
-On first start, the database is created automatically in `data/elhai.db` and filled with starter content:
-
-- 15 sample products
-- 5 categories
-- 5 blog guides
-
-If you don't set `ADMIN_EMAIL`/`ADMIN_PASSWORD`, `/admin` asks you to create the first administrator. That page works only once.
+Open http://localhost:3000 for the website and http://localhost:3000/admin for the dashboard. On first start, the tables are created automatically and filled with starter content: 15 sample products, 5 categories and 5 blog guides. Without `BLOB_READ_WRITE_TOKEN`, uploads are saved to `data/uploads` on your computer.
 
 ## 2. Before you go live: content checklist
 
@@ -50,43 +42,33 @@ The dashboard shows a **launch checklist** on its first screen. In short:
 
 ## 3. Put it online (hosting)
 
-The database is a file, so the site needs a server with a **persistent disk**. Good options:
+### On Vercel (recommended)
 
-- **A VPS** (DigitalOcean, Hetzner, Contabo, AWS Lightsail, or a Nigerian host such as Whogohost or Qservers VPS) running Docker
-- **Railway**, **Render** (with a disk) or **Fly.io** (with a volume)
+1. **Database:** Vercel project → **Storage** → **Create Database** → **Neon (Postgres)** → connect it to the project. Vercel adds `DATABASE_URL` automatically.
+2. **File uploads:** **Storage** → **Create** → **Blob** → connect it to the project. Vercel adds `BLOB_READ_WRITE_TOKEN`.
+3. **Settings → Environment Variables:** add `NEXT_PUBLIC_SITE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `SESSION_SECRET`, plus email, Paystack and analytics keys when you have them.
+4. **Deployments → Redeploy.** Tables and starter content are created on the first visit.
+5. **Plan:** Vercel's free Hobby plan is for non-commercial use. A shop should be on **Pro**.
 
-*Not* plain Vercel or Netlify: their servers forget files between requests.
+On Vercel, each upload is limited to about 4 MB (a Vercel request limit), so upload photos one or two at a time and compress large PDFs.
 
 ### On Railway
 
-1. Push the project to GitHub, then in Railway choose **New Project → Deploy from GitHub repo**. Railway reads `railway.json` and builds with the `Dockerfile`.
-2. Attach a **Volume** to the service with mount path **`/app/data`**.
-3. Add the variables from `.env.example`, plus **`RAILWAY_RUN_UID=0`**. Railway mounts volumes as root, and this lets the app write to it.
-4. **Settings → Networking → Generate Domain** to test, then add your custom domain.
+Add a **Postgres** database to the project. Then set `DATABASE_URL=${{Postgres.DATABASE_URL}}` on the website service. For uploads, either connect Vercel Blob (set `BLOB_READ_WRITE_TOKEN`), or attach a Volume at `/app/data` and set `RAILWAY_RUN_UID=0`.
 
-### With Docker (recommended)
+### On your own server (VPS) with Docker
 
 ```bash
-cp .env.example .env    # fill in the values
+cp .env.example .env     # fill in the values (DATABASE_URL is set by docker-compose)
 docker compose up -d --build
 ```
 
-The site runs on port 3000. Put it behind a web server with HTTPS: Caddy is the simplest because it gets the SSL certificate automatically. An example `Caddyfile`:
+This starts the website and its own Postgres database. Put Caddy in front for HTTPS:
 
 ```
 www.your-domain.com {
   reverse_proxy localhost:3000
 }
-```
-
-Database and uploads are kept in the `elhai-data` Docker volume.
-
-### Without Docker
-
-```bash
-npm ci
-npm run build
-npm start          # keep it running with pm2 or systemd
 ```
 
 ## 4. Settings explained (`.env`)
@@ -101,7 +83,9 @@ npm start          # keep it running with pm2 or systemd
 | `NEXT_PUBLIC_GA_ID` | Google Analytics 4 measurement ID (G-XXXX). Loads only after a visitor accepts cookies. |
 | `GOOGLE_SITE_VERIFICATION` | The code from Google Search Console's "HTML tag" method. |
 | `NEXT_PUBLIC_META_PIXEL_ID` | Facebook/Instagram ads tracking (only after cookie consent). |
-| `DATABASE_PATH`, `UPLOAD_DIR` | Where data is stored, if not `./data`. |
+| `DATABASE_URL` | Postgres connection string (set automatically by Vercel's Neon integration). |
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blob storage for uploads (set automatically when you connect a Blob store). |
+| `UPLOAD_DIR` | Only when not using Blob: where uploads are stored on disk. |
 
 Settings that start with `NEXT_PUBLIC_` are built into the pages, so rebuild after changing them.
 
@@ -118,11 +102,9 @@ Settings that start with `NEXT_PUBLIC_` are built into the pages, so rebuild aft
 
 ## 6. Backups
 
-```bash
-npm run backup        # writes backups/elhai-YYYY-MM-DD-HHMM.db and keeps the last 30
-```
-
-Run it daily, for example with cron: `0 2 * * * cd /app && npm run backup`. Also copy the `data/uploads` folder, and store backups off the server.
+- **Neon** keeps automatic point-in-time history, so you can restore the database to any moment in the recent past from the Neon console.
+- For your own copy: `DATABASE_URL=... npm run backup` exports every table to `backups/elhai-<date>.json`. Keep it somewhere off-site.
+- Files in Vercel Blob stay in Vercel. Download important ones (datasheets, photos) occasionally.
 
 ## 7. Security in place
 

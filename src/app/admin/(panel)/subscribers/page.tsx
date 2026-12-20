@@ -9,7 +9,7 @@ export const metadata = { title: "Subscribers" };
 export default async function AdminSubscribers({ searchParams }: PageProps<"/admin/subscribers">) {
   await requireUser();
   const sp = await searchParams;
-  const rows = db().prepare("SELECT * FROM newsletter ORDER BY created_at DESC").all() as Record<string, string>[];
+  const rows = await db().prepare("SELECT * FROM newsletter ORDER BY created_at DESC").all() as Record<string, string>[];
   return (
     <>
       <PageHead title="Newsletter subscribers" sub={`${rows.length} people. Copy the list into your email tool (e.g. Mailchimp, Brevo) to send updates.`} />

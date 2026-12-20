@@ -9,7 +9,7 @@ export const metadata = { title: "Users" };
 export default async function AdminUsers({ searchParams }: PageProps<"/admin/users">) {
   const me = await requireUser("admin");
   const sp = await searchParams;
-  const users = db().prepare("SELECT * FROM users ORDER BY created_at").all() as Record<string, string>[];
+  const users = await db().prepare("SELECT * FROM users ORDER BY created_at").all() as Record<string, string>[];
   return (
     <>
       <PageHead title="Users" sub="Administrators can change settings and users. Editors manage products, orders, leads and content." />

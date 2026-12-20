@@ -24,10 +24,10 @@ export default async function AdminEnquiries({ searchParams }: PageProps<"/admin
     args.push(status);
   }
   if (q) {
-    where.push("(name LIKE ? OR phone LIKE ? OR email LIKE ? OR business_name LIKE ? OR product_interest LIKE ?)");
+    where.push("(name ILIKE ? OR phone ILIKE ? OR email ILIKE ? OR business_name ILIKE ? OR product_interest ILIKE ?)");
     args.push(...Array(5).fill(`%${q}%`));
   }
-  const rows = db()
+  const rows = await db()
     .prepare(`SELECT * FROM enquiries ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY created_at DESC LIMIT 500`)
     .all(...args) as Record<string, unknown>[];
   const exportHref = `/admin/enquiries/export?${new URLSearchParams({ type, status, q }).toString()}`;

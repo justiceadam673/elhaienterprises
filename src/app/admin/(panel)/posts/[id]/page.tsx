@@ -12,7 +12,7 @@ export default async function EditPost({ params, searchParams }: PageProps<"/adm
   const { id } = await params;
   const sp = await searchParams;
   const isNew = id === "new";
-  const p = isNew ? null : (db().prepare("SELECT * FROM posts WHERE id = ?").get(Number(id)) as Record<string, string> | undefined);
+  const p = isNew ? null : (await db().prepare("SELECT * FROM posts WHERE id = ?").get(Number(id)) as Record<string, string> | undefined);
   if (!isNew && !p) notFound();
   const publishedAt = (p?.published_at ?? new Date().toISOString().slice(0, 16).replace("T", " ")).slice(0, 16).replace(" ", "T");
   return (

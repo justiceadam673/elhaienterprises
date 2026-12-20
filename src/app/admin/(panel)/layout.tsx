@@ -8,7 +8,7 @@ import { logoutAction } from "../actions";
 
 export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
   const user = await requireUser();
-  const counts = db()
+  const counts = await db()
     .prepare(
       `SELECT (SELECT COUNT(*) FROM enquiries WHERE status = 'new') AS enq,
               (SELECT COUNT(*) FROM orders WHERE status IN ('pending_payment','paid')) AS ord`,

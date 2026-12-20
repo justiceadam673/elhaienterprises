@@ -13,7 +13,7 @@ export default async function EditProject({ params, searchParams }: PageProps<"/
   const { id } = await params;
   const sp = await searchParams;
   const isNew = id === "new";
-  const p = isNew ? null : (db().prepare("SELECT * FROM projects WHERE id = ?").get(Number(id)) as Record<string, string> | undefined);
+  const p = isNew ? null : (await db().prepare("SELECT * FROM projects WHERE id = ?").get(Number(id)) as Record<string, string> | undefined);
   if (!isNew && !p) notFound();
   const gallery: string[] = p ? JSON.parse(p.gallery || "[]") : [];
   return (

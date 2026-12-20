@@ -15,30 +15,30 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
   const user = await requireUser();
   const sp = await searchParams;
   const s = await getSettings();
-  const q = (sql: string, ...a: (string | number)[]) => db().prepare(sql).get(...a) as Row;
-  const all = (sql: string, ...a: (string | number)[]) => db().prepare(sql).all(...a) as Row[];
+  const q = async (sql: string, ...a: (string | number)[]) => (await db().prepare(sql).get(...a)) as Row;
+  const all = async (sql: string, ...a: (string | number)[]) => (await db().prepare(sql).all(...a)) as Row[];
 
-  const month = "strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now')";
+  const month = "date_trunc('month', created_at) = date_trunc('month', now())";
   const kpi = {
-    ordersMonth: Number(q(`SELECT COUNT(*) n FROM orders WHERE ${month} AND status != 'cancelled'`).n),
-    revenueMonth: Number(q(`SELECT COALESCE(SUM(total_kobo),0) n FROM orders WHERE ${month} AND payment_status = 'paid'`).n),
-    pipeline: Number(q(`SELECT COALESCE(SUM(total_kobo),0) n FROM orders WHERE payment_status != 'paid' AND status != 'cancelled'`).n),
-    newLeads: Number(q(`SELECT COUNT(*) n FROM enquiries WHERE status = 'new'`).n),
-    leadsMonth: Number(q(`SELECT COUNT(*) n FROM enquiries WHERE ${month}`).n),
-    dealerApps: Number(q(`SELECT COUNT(*) n FROM enquiries WHERE type = 'dealer' AND ${month}`).n),
-    products: Number(q(`SELECT COUNT(*) n FROM products WHERE published = 1`).n),
-    samples: Number(q(`SELECT COUNT(*) n FROM products WHERE is_sample = 1 AND published = 1`).n),
-    subscribers: Number(q(`SELECT COUNT(*) n FROM newsletter`).n),
+    ordersMonth: Number((await q(`SELECT COUNT(*) n FROM orders WHERE ${month} AND status != 'cancelled'`)).n),
+    revenueMonth: Number((await q(`SELECT COALESCE(SUM(total_kobo),0) n FROM orders WHERE ${month} AND payment_status = 'paid'`)).n),
+    pipeline: Number((await q(`SELECT COALESCE(SUM(total_kobo),0) n FROM orders WHERE payment_status != 'paid' AND status != 'cancelled'`)).n),
+    newLeads: Number((await q(`SELECT COUNT(*) n FROM enquiries WHERE status = 'new'`)).n),
+    leadsMonth: Number((await q(`SELECT COUNT(*) n FROM enquiries WHERE ${month}`)).n),
+    dealerApps: Number((await q(`SELECT COUNT(*) n FROM enquiries WHERE type = 'dealer' AND ${month}`)).n),
+    products: Number((await q(`SELECT COUNT(*) n FROM products WHERE published = 1`)).n),
+    samples: Number((await q(`SELECT COUNT(*) n FROM products WHERE is_sample = 1 AND published = 1`)).n),
+    subscribers: Number((await q(`SELECT COUNT(*) n FROM newsletter`)).n),
   };
-  const byType = all(`SELECT type, COUNT(*) n FROM enquiries WHERE created_at >= datetime('now','-90 days') GROUP BY type ORDER BY n DESC`);
-  const byState = all(
-    `SELECT state, COUNT(*) n FROM (SELECT state FROM enquiries WHERE state != '' AND created_at >= datetime('now','-90 days')
-       UNION ALL SELECT state FROM orders WHERE created_at >= datetime('now','-90 days')) GROUP BY state ORDER BY n DESC LIMIT 8`,
+  const byType = await all(`SELECT type, COUNT(*) n FROM enquiries WHERE created_at >= now() - interval '90 days' GROUP BY type ORDER BY n DESC`);
+  const byState = await all(
+    `SELECT state, COUNT(*) n FROM (SELECT state FROM enquiries WHERE state != '' AND created_at >= now() - interval '90 days'
+       UNION ALL SELECT state FROM orders WHERE created_at >= now() - interval '90 days') AS s GROUP BY state ORDER BY n DESC LIMIT 8`,
   );
   const maxType = Math.max(1, ...byType.map((r) => Number(r.n)));
   const maxState = Math.max(1, ...byState.map((r) => Number(r.n)));
-  const orders = all(`SELECT * FROM orders ORDER BY created_at DESC LIMIT 6`);
-  const leads = all(`SELECT * FROM enquiries ORDER BY created_at DESC LIMIT 6`);
+  const orders = await all(`SELECT * FROM orders ORDER BY created_at DESC LIMIT 6`);
+  const leads = await all(`SELECT * FROM enquiries ORDER BY created_at DESC LIMIT 6`);
 
   const checklist: [boolean, string, string][] = [
     [Boolean(s.phone && s.whatsapp), "Add your phone and WhatsApp numbers", "/admin/settings"],

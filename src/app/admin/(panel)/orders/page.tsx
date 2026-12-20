@@ -23,10 +23,10 @@ export default async function AdminOrders({ searchParams }: PageProps<"/admin/or
     where.push(payment === "paid" ? "payment_status = 'paid'" : "payment_status != 'paid' AND status != 'cancelled'");
   }
   if (q) {
-    where.push("(ref LIKE ? OR customer_name LIKE ? OR phone LIKE ? OR email LIKE ?)");
+    where.push("(ref ILIKE ? OR customer_name ILIKE ? OR phone ILIKE ? OR email ILIKE ?)");
     args.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
   }
-  const orders = db()
+  const orders = await db()
     .prepare(`SELECT * FROM orders ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY created_at DESC LIMIT 300`)
     .all(...args) as Record<string, unknown>[];
   return (

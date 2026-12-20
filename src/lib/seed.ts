@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { Db } from "./db";
 import { POSTS } from "./seed-posts";
 
 type Spec = [string, string];
@@ -442,23 +442,23 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   tiktok: "",
 };
 
-export function seedDatabase(db: DatabaseSync) {
+export async function seedDatabase(db: Db) {
   const insertCategory = db.prepare(
     "INSERT INTO categories (slug, name, short_name, description, seo_intro, sort) VALUES (?, ?, ?, ?, ?, ?)",
   );
   const categoryIds = new Map<string, number>();
-  CATEGORIES.forEach((c, i) => {
-    const r = insertCategory.run(c.slug, c.name, c.short, c.description, c.seo, i);
-    categoryIds.set(c.slug, Number(r.lastInsertRowid));
-  });
+  for (const [i, c] of CATEGORIES.entries()) {
+    const r = await insertCategory.run(c.slug, c.name, c.short, c.description, c.seo, i);
+    categoryIds.set(c.slug, r.lastInsertRowid);
+  }
 
   const insertProduct = db.prepare(`INSERT INTO products
     (slug, name, category_id, summary, description, price_kobo, compare_price_kobo, show_price, stock_status,
      power_kw, capacity_kwh, voltage, phase, product_type, applications, highlights, specs, warranty, featured, is_sample, sort)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`);
-  PRODUCTS.forEach((p, i) => {
+  for (const [i, p] of PRODUCTS.entries()) {
     const show = p.showPrice !== false && p.price != null;
-    insertProduct.run(
+    await insertProduct.run(
       p.slug,
       p.name,
       categoryIds.get(p.category)!,
@@ -480,13 +480,13 @@ export function seedDatabase(db: DatabaseSync) {
       p.featured ? 1 : 0,
       i,
     );
-  });
+  }
 
   const insertPost = db.prepare(
     "INSERT INTO posts (slug, title, excerpt, body, category, published_at) VALUES (?, ?, ?, ?, ?, ?)",
   );
-  for (const post of POSTS) insertPost.run(post.slug, post.title, post.excerpt, post.body, post.category, post.date);
+  for (const post of POSTS) await insertPost.run(post.slug, post.title, post.excerpt, post.body, post.category, post.date + "+00");
 
-  const insertSetting = db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)");
-  for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insertSetting.run(k, v);
+  const insertSetting = db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING");
+  for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) await insertSetting.run(k, v);
 }

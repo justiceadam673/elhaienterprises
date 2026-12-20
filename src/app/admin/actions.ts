@@ -1,6 +1,5 @@
 "use server";
 
-import fs from "node:fs/promises";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -22,7 +21,7 @@ import { db } from "@/lib/db";
 import { slugify } from "@/lib/format";
 import { clientIp, rateLimit } from "@/lib/ratelimit";
 import { DEFAULT_SETTINGS } from "@/lib/seed";
-import { resolveUpload, saveUpload } from "@/lib/uploads";
+import { deleteUpload, saveUpload } from "@/lib/uploads";
 
 type Row = Record<string, unknown>;
 const str = (fd: FormData, k: string, max = 5000) => String(fd.get(k) ?? "").trim().slice(0, max);
@@ -39,11 +38,11 @@ const lines = (s: string) =>
     .map((l) => l.trim())
     .filter(Boolean);
 
-function uniqueSlug(table: "products" | "posts" | "projects", wanted: string, exceptId?: number) {
+async function uniqueSlug(table: "products" | "posts" | "projects", wanted: string, exceptId?: number) {
   const base = slugify(wanted) || "item";
   let slug = base;
   for (let i = 2; ; i++) {
-    const hit = db().prepare(`SELECT id FROM ${table} WHERE slug = ? AND id != ?`).get(slug, exceptId ?? -1);
+    const hit = await db().prepare(`SELECT id FROM ${table} WHERE slug = ? AND id != ?`).get(slug, exceptId ?? -1);
     if (!hit) return slug;
     slug = `${base}-${i}`;
   }
@@ -56,13 +55,13 @@ function refreshSite() {
 /* ================================================================== auth */
 
 export async function loginAction(_prev: { error?: string; needCode?: boolean } | null, fd: FormData) {
-  ensureEnvAdmin();
+  await ensureEnvAdmin();
   const ip = clientIp(await headers());
   const email = str(fd, "email", 160).toLowerCase();
   if (!rateLimit(`login:${ip}`, 10, 15 * 60_000) || !rateLimit(`login:${email}`, 6, 15 * 60_000)) {
     return { error: "Too many sign-in attempts. Please wait 15 minutes." };
   }
-  const user = db().prepare("SELECT * FROM users WHERE email = ? AND active = 1").get(email) as Row | undefined;
+  const user = await db().prepare("SELECT * FROM users WHERE email = ? AND active = 1").get(email) as Row | undefined;
   const password = String(fd.get("password") ?? "");
   if (!user || !verifyPassword(password, String(user.password_hash))) {
     await logActivity(null, "login.failed", email);
@@ -73,14 +72,14 @@ export async function loginAction(_prev: { error?: string; needCode?: boolean } 
     if (!code) return { needCode: true };
     if (!verifyTotp(String(user.totp_secret), code)) return { needCode: true, error: "That code is not valid. Try the latest one." };
   }
-  db().prepare("UPDATE users SET last_login = datetime('now') WHERE id = ?").run(Number(user.id));
+  await db().prepare("UPDATE users SET last_login = now() WHERE id = ?").run(Number(user.id));
   await setSession(Number(user.id), Number(user.session_version));
   await logActivity({ id: Number(user.id), email, name: String(user.name), role: "admin", totpEnabled: false }, "login", "");
   redirect("/admin");
 }
 
 export async function setupAction(_prev: { error?: string } | null, fd: FormData) {
-  if (userCount() > 0) redirect("/admin/login");
+  if ((await userCount()) > 0) redirect("/admin/login");
   const name = str(fd, "name", 120);
   const email = str(fd, "email", 160).toLowerCase();
   const password = String(fd.get("password") ?? "");
@@ -88,7 +87,7 @@ export async function setupAction(_prev: { error?: string } | null, fd: FormData
   const problem = passwordProblem(password);
   if (problem) return { error: problem };
   if (password !== String(fd.get("confirm") ?? "")) return { error: "Passwords do not match." };
-  const r = db().prepare("INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, 'admin')").run(email, name, hashPassword(password));
+  const r = await db().prepare("INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, 'admin')").run(email, name, hashPassword(password));
   await setSession(Number(r.lastInsertRowid), 1);
   redirect("/admin?welcome=1");
 }
@@ -141,7 +140,7 @@ export async function saveProduct(fd: FormData) {
   const stockQty = num(fd, "stock_qty");
   const values = {
     name,
-    slug: uniqueSlug("products", str(fd, "slug", 120) || name, id ?? undefined),
+    slug: await uniqueSlug("products", str(fd, "slug", 120) || name, id ?? undefined),
     brand: str(fd, "brand", 80),
     model: str(fd, "model", 80),
     sku: str(fd, "sku", 80),
@@ -172,12 +171,12 @@ export async function saveProduct(fd: FormData) {
   const keys = Object.keys(values);
   let productId = id;
   if (id) {
-    db()
-      .prepare(`UPDATE products SET ${keys.map((k) => `${k} = ?`).join(", ")}, updated_at = datetime('now') WHERE id = ?`)
+    await db()
+      .prepare(`UPDATE products SET ${keys.map((k) => `${k} = ?`).join(", ")}, updated_at = now() WHERE id = ?`)
       .run(...(Object.values(values) as (string | number | null)[]), id);
     await logActivity(user, "product.update", `${id} ${name}`);
   } else {
-    const r = db()
+    const r = await db()
       .prepare(`INSERT INTO products (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`)
       .run(...(Object.values(values) as (string | number | null)[]));
     productId = Number(r.lastInsertRowid);
@@ -193,8 +192,8 @@ export async function quickUpdateProduct(fd: FormData) {
   if (!id) return;
   const price = num(fd, "price");
   const stockStatus = str(fd, "stock_status");
-  db()
-    .prepare("UPDATE products SET price_kobo = ?, stock_status = ?, updated_at = datetime('now') WHERE id = ?")
+  await db()
+    .prepare("UPDATE products SET price_kobo = ?, stock_status = ?, updated_at = now() WHERE id = ?")
     .run(price != null ? Math.round(price * 100) : null, ["in_stock", "low_stock", "out_of_stock", "preorder"].includes(stockStatus) ? stockStatus : "in_stock", id);
   await logActivity(user, "product.quick-update", String(id));
   refreshSite();
@@ -205,14 +204,14 @@ export async function deleteProduct(fd: FormData) {
   const user = await requireUser("admin");
   const id = num(fd, "id");
   if (!id) return;
-  const inOrders = db().prepare("SELECT 1 FROM order_items WHERE product_id = ? LIMIT 1").get(id);
+  const inOrders = await db().prepare("SELECT 1 FROM order_items WHERE product_id = ? LIMIT 1").get(id);
   if (inOrders) {
-    db().prepare("UPDATE products SET published = 0 WHERE id = ?").run(id);
+    await db().prepare("UPDATE products SET published = 0 WHERE id = ?").run(id);
     await logActivity(user, "product.unpublish", String(id));
     refreshSite();
     redirect(`/admin/products?error=${encodeURIComponent("This product has orders, so it was unpublished instead of deleted.")}`);
   }
-  db().prepare("DELETE FROM products WHERE id = ?").run(id);
+  await db().prepare("DELETE FROM products WHERE id = ?").run(id);
   await logActivity(user, "product.delete", String(id));
   refreshSite();
   redirect("/admin/products?deleted=1");
@@ -224,12 +223,12 @@ export async function saveCategory(fd: FormData) {
   const name = str(fd, "name", 120);
   if (!name) return;
   if (id) {
-    db()
+    await db()
       .prepare("UPDATE categories SET name = ?, short_name = ?, description = ?, seo_intro = ?, sort = ? WHERE id = ?")
       .run(name, str(fd, "short_name", 60) || name, str(fd, "description", 400), str(fd, "seo_intro", 600), num(fd, "sort") ?? 0, id);
   } else {
     const slug = slugify(str(fd, "slug", 80) || name);
-    db()
+    await db()
       .prepare("INSERT INTO categories (slug, name, short_name, description, seo_intro, sort) VALUES (?, ?, ?, ?, ?, ?)")
       .run(slug, name, str(fd, "short_name", 60) || name, str(fd, "description", 400), str(fd, "seo_intro", 600), num(fd, "sort") ?? 99);
   }
@@ -245,19 +244,19 @@ export async function updateOrder(fd: FormData) {
   const id = num(fd, "id");
   if (!id) return;
   const status = str(fd, "status");
-  const order = db().prepare("SELECT * FROM orders WHERE id = ?").get(id) as Row | undefined;
+  const order = await db().prepare("SELECT * FROM orders WHERE id = ?").get(id) as Row | undefined;
   if (!order) redirect("/admin/orders");
   const delivery = num(fd, "delivery");
   const deliveryKobo = delivery != null ? Math.round(delivery * 100) : null;
   const total = Number(order!.subtotal_kobo) + (deliveryKobo ?? 0);
-  db()
-    .prepare("UPDATE orders SET status = ?, delivery_kobo = ?, total_kobo = ?, admin_notes = ?, updated_at = datetime('now') WHERE id = ?")
+  await db()
+    .prepare("UPDATE orders SET status = ?, delivery_kobo = ?, total_kobo = ?, admin_notes = ?, updated_at = now() WHERE id = ?")
     .run(status in ORDER_STATUSES ? status : String(order!.status), deliveryKobo, total, str(fd, "admin_notes", 4000), id);
   // Return stock if an order is cancelled.
   if (status === "cancelled" && order!.status !== "cancelled") {
-    const items = db().prepare("SELECT product_id, qty FROM order_items WHERE order_id = ?").all(id) as Row[];
+    const items = await db().prepare("SELECT product_id, qty FROM order_items WHERE order_id = ?").all(id) as Row[];
     for (const it of items) {
-      db()
+      await db()
         .prepare("UPDATE products SET stock_qty = stock_qty + ?, stock_status = CASE WHEN stock_status = 'out_of_stock' THEN 'in_stock' ELSE stock_status END WHERE id = ? AND stock_qty IS NOT NULL")
         .run(Number(it.qty), Number(it.product_id));
     }
@@ -270,7 +269,7 @@ export async function markPaidAction(fd: FormData) {
   const user = await requireUser();
   const id = num(fd, "id");
   if (!id) return;
-  markOrderPaid(id, str(fd, "reference", 120) || "manual");
+  await markOrderPaid(id, str(fd, "reference", 120) || "manual");
   await logActivity(user, "order.mark-paid", String(id));
   redirect(`/admin/orders/${id}?saved=1`);
 }
@@ -282,7 +281,7 @@ export async function updateEnquiry(fd: FormData) {
   const id = num(fd, "id");
   if (!id) return;
   const status = str(fd, "status");
-  db()
+  await db()
     .prepare("UPDATE enquiries SET status = ?, admin_notes = ? WHERE id = ?")
     .run((ENQUIRY_STATUSES as readonly string[]).includes(status) ? status : "new", str(fd, "admin_notes", 4000), id);
   await logActivity(user, "enquiry.update", `${id} → ${status}`);
@@ -293,12 +292,9 @@ export async function deleteEnquiry(fd: FormData) {
   const user = await requireUser("admin");
   const id = num(fd, "id");
   if (!id) return;
-  const row = db().prepare("SELECT attachment FROM enquiries WHERE id = ?").get(id) as Row | undefined;
-  if (row?.attachment) {
-    const p = resolveUpload("private", String(row.attachment));
-    if (p) await fs.unlink(p).catch(() => {});
-  }
-  db().prepare("DELETE FROM enquiries WHERE id = ?").run(id);
+  const row = await db().prepare("SELECT attachment FROM enquiries WHERE id = ?").get(id) as Row | undefined;
+  if (row?.attachment) await deleteUpload(String(row.attachment));
+  await db().prepare("DELETE FROM enquiries WHERE id = ?").run(id);
   await logActivity(user, "enquiry.delete", String(id));
   redirect("/admin/enquiries?deleted=1");
 }
@@ -321,7 +317,7 @@ export async function savePost(fd: FormData) {
   }
   const publishedAt = str(fd, "published_at", 30).replace("T", " ") || new Date().toISOString().slice(0, 19).replace("T", " ");
   const v = [
-    uniqueSlug("posts", str(fd, "slug", 120) || title, id ?? undefined),
+    await uniqueSlug("posts", str(fd, "slug", 120) || title, id ?? undefined),
     title,
     str(fd, "excerpt", 400),
     str(fd, "body", 60000),
@@ -333,12 +329,12 @@ export async function savePost(fd: FormData) {
   ];
   let postId = id;
   if (id) {
-    db()
-      .prepare("UPDATE posts SET slug=?, title=?, excerpt=?, body=?, category=?, cover_image=?, author=?, published=?, published_at=?, updated_at=datetime('now') WHERE id=?")
+    await db()
+      .prepare("UPDATE posts SET slug=?, title=?, excerpt=?, body=?, category=?, cover_image=?, author=?, published=?, published_at=?, updated_at=now() WHERE id=?")
       .run(...v, id);
   } else {
     postId = Number(
-      db().prepare("INSERT INTO posts (slug, title, excerpt, body, category, cover_image, author, published, published_at) VALUES (?,?,?,?,?,?,?,?,?)").run(...v)
+      (await db().prepare("INSERT INTO posts (slug, title, excerpt, body, category, cover_image, author, published, published_at) VALUES (?,?,?,?,?,?,?,?,?)").run(...v))
         .lastInsertRowid,
     );
   }
@@ -351,7 +347,7 @@ export async function deletePost(fd: FormData) {
   const user = await requireUser();
   const id = num(fd, "id");
   if (!id) return;
-  db().prepare("DELETE FROM posts WHERE id = ?").run(id);
+  await db().prepare("DELETE FROM posts WHERE id = ?").run(id);
   await logActivity(user, "post.delete", String(id));
   refreshSite();
   redirect("/admin/posts?deleted=1");
@@ -377,7 +373,7 @@ export async function saveProject(fd: FormData) {
   }
   const segment = ["residential", "commercial", "mini-grid"].includes(str(fd, "segment")) ? str(fd, "segment") : "residential";
   const v = [
-    uniqueSlug("projects", str(fd, "slug", 120) || title, id ?? undefined),
+    await uniqueSlug("projects", str(fd, "slug", 120) || title, id ?? undefined),
     title,
     str(fd, "location", 120),
     segment,
@@ -390,14 +386,14 @@ export async function saveProject(fd: FormData) {
   ];
   let projectId = id;
   if (id) {
-    db()
+    await db()
       .prepare("UPDATE projects SET slug=?, title=?, location=?, segment=?, system_summary=?, body=?, cover_image=?, gallery=?, completed_on=?, published=? WHERE id=?")
       .run(...v, id);
   } else {
     projectId = Number(
-      db()
+      (await db()
         .prepare("INSERT INTO projects (slug, title, location, segment, system_summary, body, cover_image, gallery, completed_on, published) VALUES (?,?,?,?,?,?,?,?,?,?)")
-        .run(...v).lastInsertRowid,
+        .run(...v)).lastInsertRowid,
     );
   }
   await logActivity(user, id ? "project.update" : "project.create", title);
@@ -409,7 +405,7 @@ export async function deleteProject(fd: FormData) {
   const user = await requireUser();
   const id = num(fd, "id");
   if (!id) return;
-  db().prepare("DELETE FROM projects WHERE id = ?").run(id);
+  await db().prepare("DELETE FROM projects WHERE id = ?").run(id);
   await logActivity(user, "project.delete", String(id));
   refreshSite();
   redirect("/admin/projects?deleted=1");
@@ -434,7 +430,7 @@ export async function addDownload(fd: FormData) {
   }
   if (!title || !(url.startsWith("/media/") || /^https:\/\//.test(url))) redirect("/admin/downloads?error=Add%20a%20title%20and%20a%20file%20or%20https%20link");
   const productId = num(fd, "product_id");
-  db()
+  await db()
     .prepare("INSERT INTO downloads (title, category, product_id, url, size_bytes) VALUES (?,?,?,?,?)")
     .run(title, str(fd, "category", 30) || "datasheet", productId || null, url, size);
   await logActivity(user, "download.add", title);
@@ -446,12 +442,9 @@ export async function deleteDownload(fd: FormData) {
   const user = await requireUser();
   const id = num(fd, "id");
   if (!id) return;
-  const row = db().prepare("SELECT url FROM downloads WHERE id = ?").get(id) as Row | undefined;
-  if (row && String(row.url).startsWith("/media/")) {
-    const p = resolveUpload("public", String(row.url).slice("/media/".length));
-    if (p) await fs.unlink(p).catch(() => {});
-  }
-  db().prepare("DELETE FROM downloads WHERE id = ?").run(id);
+  const row = await db().prepare("SELECT url FROM downloads WHERE id = ?").get(id) as Row | undefined;
+  if (row) await deleteUpload(String(row.url));
+  await db().prepare("DELETE FROM downloads WHERE id = ?").run(id);
   await logActivity(user, "download.delete", String(id));
   refreshSite();
   redirect("/admin/downloads?deleted=1");
@@ -466,8 +459,8 @@ export async function saveDealer(fd: FormData) {
   const state = str(fd, "state", 40);
   if (!name || !state) redirect("/admin/dealers?error=Name%20and%20state%20are%20required");
   const v = [name, str(fd, "dealer_type", 60) || "Authorised dealer", state, str(fd, "city", 80), str(fd, "address", 300), str(fd, "phone", 30), bool(fd, "published")];
-  if (id) db().prepare("UPDATE dealers SET name=?, dealer_type=?, state=?, city=?, address=?, phone=?, published=? WHERE id=?").run(...v, id);
-  else db().prepare("INSERT INTO dealers (name, dealer_type, state, city, address, phone, published) VALUES (?,?,?,?,?,?,?)").run(...v);
+  if (id) await db().prepare("UPDATE dealers SET name=?, dealer_type=?, state=?, city=?, address=?, phone=?, published=? WHERE id=?").run(...v, id);
+  else await db().prepare("INSERT INTO dealers (name, dealer_type, state, city, address, phone, published) VALUES (?,?,?,?,?,?,?)").run(...v);
   await logActivity(user, "dealer.save", name);
   refreshSite();
   redirect("/admin/dealers?saved=1");
@@ -477,7 +470,7 @@ export async function deleteDealer(fd: FormData) {
   const user = await requireUser();
   const id = num(fd, "id");
   if (!id) return;
-  db().prepare("DELETE FROM dealers WHERE id = ?").run(id);
+  await db().prepare("DELETE FROM dealers WHERE id = ?").run(id);
   await logActivity(user, "dealer.delete", String(id));
   refreshSite();
   redirect("/admin/dealers?deleted=1");
@@ -492,7 +485,7 @@ export async function saveSettings(fd: FormData) {
     if (fd.has(key)) {
       let v = str(fd, key, 1000);
       if (["facebook", "instagram", "linkedin", "youtube", "x", "tiktok"].includes(key) && v && !/^https:\/\//.test(v)) v = "";
-      stmt.run(key, v);
+      await stmt.run(key, v);
     }
   }
   await logActivity(user, "settings.update", "");
@@ -512,7 +505,7 @@ export async function createUser(fd: FormData) {
   if (!/^\S+@\S+\.\S+$/.test(email) || !name) redirect("/admin/users?error=Enter%20a%20name%20and%20valid%20email");
   if (problem) redirect(`/admin/users?error=${encodeURIComponent(problem)}`);
   try {
-    db().prepare("INSERT INTO users (email, name, password_hash, role) VALUES (?,?,?,?)").run(email, name, hashPassword(password), role);
+    await db().prepare("INSERT INTO users (email, name, password_hash, role) VALUES (?,?,?,?)").run(email, name, hashPassword(password), role);
   } catch {
     redirect("/admin/users?error=A%20user%20with%20that%20email%20already%20exists");
   }
@@ -527,14 +520,14 @@ export async function updateUser(fd: FormData) {
   const action = str(fd, "action");
   if (id === me.id && action !== "reset") redirect("/admin/users?error=You%20can't%20change%20your%20own%20role%20or%20access%20here");
   if (action === "toggle") {
-    db().prepare("UPDATE users SET active = 1 - active, session_version = session_version + 1 WHERE id = ?").run(id);
+    await db().prepare("UPDATE users SET active = 1 - active, session_version = session_version + 1 WHERE id = ?").run(id);
   } else if (action === "role") {
-    db().prepare("UPDATE users SET role = CASE role WHEN 'admin' THEN 'editor' ELSE 'admin' END, session_version = session_version + 1 WHERE id = ?").run(id);
+    await db().prepare("UPDATE users SET role = CASE role WHEN 'admin' THEN 'editor' ELSE 'admin' END, session_version = session_version + 1 WHERE id = ?").run(id);
   } else if (action === "reset") {
     const pw = String(fd.get("password") ?? "");
     const problem = passwordProblem(pw);
     if (problem) redirect(`/admin/users?error=${encodeURIComponent(problem)}`);
-    db().prepare("UPDATE users SET password_hash = ?, totp_secret = '', session_version = session_version + 1 WHERE id = ?").run(hashPassword(pw), id);
+    await db().prepare("UPDATE users SET password_hash = ?, totp_secret = '', session_version = session_version + 1 WHERE id = ?").run(hashPassword(pw), id);
   }
   await logActivity(me, `user.${action}`, String(id));
   redirect("/admin/users?saved=1");
@@ -542,14 +535,14 @@ export async function updateUser(fd: FormData) {
 
 export async function changeOwnPassword(fd: FormData) {
   const me = await requireUser();
-  const row = db().prepare("SELECT password_hash FROM users WHERE id = ?").get(me.id) as Row;
+  const row = await db().prepare("SELECT password_hash FROM users WHERE id = ?").get(me.id) as Row;
   if (!verifyPassword(String(fd.get("current") ?? ""), String(row.password_hash))) redirect("/admin/account?error=Current%20password%20is%20incorrect");
   const pw = String(fd.get("password") ?? "");
   const problem = passwordProblem(pw);
   if (problem) redirect(`/admin/account?error=${encodeURIComponent(problem)}`);
   if (pw !== String(fd.get("confirm") ?? "")) redirect("/admin/account?error=Passwords%20do%20not%20match");
-  db().prepare("UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?").run(hashPassword(pw), me.id);
-  const v = (db().prepare("SELECT session_version FROM users WHERE id = ?").get(me.id) as Row).session_version;
+  await db().prepare("UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?").run(hashPassword(pw), me.id);
+  const v = (await db().prepare("SELECT session_version FROM users WHERE id = ?").get(me.id) as Row).session_version;
   await setSession(me.id, Number(v));
   await logActivity(me, "account.password", "");
   redirect("/admin/account?saved=1");
@@ -578,16 +571,16 @@ export async function confirmTotp(fd: FormData) {
     redirect(`/admin/account?setup=1&error=${encodeURIComponent("That code didn't match. Check your phone's time and try again.")}`);
   }
   store.delete({ name: TOTP_COOKIE, path: "/admin" });
-  db().prepare("UPDATE users SET totp_secret = ? WHERE id = ?").run(secret, me.id);
+  await db().prepare("UPDATE users SET totp_secret = ? WHERE id = ?").run(secret, me.id);
   await logActivity(me, "account.2fa-on", "");
   redirect("/admin/account?saved=1");
 }
 
 export async function disableTotp(fd: FormData) {
   const me = await requireUser();
-  const row = db().prepare("SELECT password_hash FROM users WHERE id = ?").get(me.id) as Row;
+  const row = await db().prepare("SELECT password_hash FROM users WHERE id = ?").get(me.id) as Row;
   if (!verifyPassword(String(fd.get("current") ?? ""), String(row.password_hash))) redirect("/admin/account?error=Password%20is%20incorrect");
-  db().prepare("UPDATE users SET totp_secret = '' WHERE id = ?").run(me.id);
+  await db().prepare("UPDATE users SET totp_secret = '' WHERE id = ?").run(me.id);
   await logActivity(me, "account.2fa-off", "");
   redirect("/admin/account?saved=1");
 }
@@ -595,7 +588,7 @@ export async function disableTotp(fd: FormData) {
 export async function deleteSubscriber(fd: FormData) {
   const me = await requireUser();
   const id = num(fd, "id");
-  if (id) db().prepare("DELETE FROM newsletter WHERE id = ?").run(id);
+  if (id) await db().prepare("DELETE FROM newsletter WHERE id = ?").run(id);
   await logActivity(me, "subscriber.delete", String(id));
   redirect("/admin/subscribers?deleted=1");
 }

@@ -188,7 +188,7 @@ export type Settings = typeof DEFAULT_SETTINGS;
 
 export async function getSettings(): Promise<Settings> {
   await connection();
-  const rows = db().prepare("SELECT key, value FROM settings WHERE key NOT LIKE '\\_%' ESCAPE '\\'").all() as Row[];
+  const rows = await db().prepare("SELECT key, value FROM settings WHERE left(key, 1) <> '_'").all() as Row[];
   const out = { ...DEFAULT_SETTINGS };
   for (const r of rows) out[String(r.key)] = String(r.value);
   return out;
@@ -198,7 +198,7 @@ export async function getSettings(): Promise<Settings> {
 
 export async function getCategories(): Promise<Category[]> {
   await connection();
-  const rows = db()
+  const rows = await db()
     .prepare(
       `SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.published = 1) AS product_count
        FROM categories c ORDER BY c.sort, c.name`,
@@ -294,18 +294,18 @@ export async function getProducts(f: ProductFilters = {}): Promise<Product[]> {
   }[f.sort ?? "featured"];
 
   const sql = `${PRODUCT_SELECT} ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${order}`;
-  return (db().prepare(sql).all(...args) as Row[]).map(toProduct);
+  return (await db().prepare(sql).all(...args) as Row[]).map(toProduct);
 }
 
 export async function getProductBySlug(slug: string): Promise<Product | null> {
   await connection();
-  const r = db().prepare(`${PRODUCT_SELECT} WHERE p.slug = ? AND p.published = 1`).get(slug) as Row | undefined;
+  const r = await db().prepare(`${PRODUCT_SELECT} WHERE p.slug = ? AND p.published = 1`).get(slug) as Row | undefined;
   return r ? toProduct(r) : null;
 }
 
 export async function getProductById(id: number): Promise<Product | null> {
   await connection();
-  const r = db().prepare(`${PRODUCT_SELECT} WHERE p.id = ?`).get(id) as Row | undefined;
+  const r = await db().prepare(`${PRODUCT_SELECT} WHERE p.id = ?`).get(id) as Row | undefined;
   return r ? toProduct(r) : null;
 }
 
@@ -313,7 +313,7 @@ export async function getProductsByIds(ids: number[]): Promise<Product[]> {
   await connection();
   if (!ids.length) return [];
   const marks = ids.map(() => "?").join(",");
-  return (db().prepare(`${PRODUCT_SELECT} WHERE p.id IN (${marks}) AND p.published = 1`).all(...ids) as Row[]).map(
+  return (await db().prepare(`${PRODUCT_SELECT} WHERE p.id IN (${marks}) AND p.published = 1`).all(...ids) as Row[]).map(
     toProduct,
   );
 }
@@ -321,7 +321,7 @@ export async function getProductsByIds(ids: number[]): Promise<Product[]> {
 export async function getRelatedProducts(p: Product, limit = 4): Promise<Product[]> {
   await connection();
   // Complementary items first (an inverter suggests batteries and panels), then alternatives in the same category.
-  const other = db()
+  const other = await db()
     .prepare(
       `${PRODUCT_SELECT} WHERE p.published = 1 AND p.category_id != ? AND c.slug != 'accessories'
        ORDER BY p.featured DESC, p.sort LIMIT ?`,
@@ -331,7 +331,7 @@ export async function getRelatedProducts(p: Product, limit = 4): Promise<Product
   const picks: Product[] = [];
   const seenCat = new Set<number>();
   for (const x of complementary) if (!seenCat.has(x.categoryId) && picks.length < 2) { picks.push(x); seenCat.add(x.categoryId); }
-  const same = (db()
+  const same = (await db()
     .prepare(`${PRODUCT_SELECT} WHERE p.published = 1 AND p.id != ? AND p.category_id = ? ORDER BY p.featured DESC, p.sort LIMIT ?`)
     .all(p.id, p.categoryId, limit) as Row[]).map(toProduct);
   for (const x of [...same, ...complementary]) if (picks.length < limit && !picks.some((y) => y.id === x.id)) picks.push(x);
@@ -342,13 +342,13 @@ export async function getFilterFacets(category?: string) {
   await connection();
   const args = category ? [category] : [];
   const cond = category ? "AND c.slug = ?" : "";
-  const types = db()
+  const types = await db()
     .prepare(
       `SELECT DISTINCT p.product_type v FROM products p JOIN categories c ON c.id=p.category_id
        WHERE p.published=1 AND p.product_type != '' ${cond} ORDER BY v`,
     )
     .all(...args) as Row[];
-  const voltages = db()
+  const voltages = await db()
     .prepare(
       `SELECT DISTINCT p.voltage v FROM products p JOIN categories c ON c.id=p.category_id
        WHERE p.published=1 AND p.voltage != '' ${cond} ORDER BY v`,
@@ -363,20 +363,20 @@ export async function getPosts(opts: { limit?: number; includeUnpublished?: bool
   await connection();
   const where = [];
   const args: (string | number)[] = [];
-  if (!opts.includeUnpublished) where.push("published = 1 AND published_at <= datetime('now')");
+  if (!opts.includeUnpublished) where.push("published = 1 AND published_at <= now()");
   if (opts.category) {
     where.push("category = ?");
     args.push(opts.category);
   }
   const sql = `SELECT * FROM posts ${where.length ? "WHERE " + where.join(" AND ") : ""}
     ORDER BY published_at DESC ${opts.limit ? "LIMIT " + Number(opts.limit) : ""}`;
-  return (db().prepare(sql).all(...args) as Row[]).map(toPost);
+  return (await db().prepare(sql).all(...args) as Row[]).map(toPost);
 }
 
 export async function getPostBySlug(slug: string) {
   await connection();
-  const r = db()
-    .prepare("SELECT * FROM posts WHERE slug = ? AND published = 1 AND published_at <= datetime('now')")
+  const r = await db()
+    .prepare("SELECT * FROM posts WHERE slug = ? AND published = 1 AND published_at <= now()")
     .get(slug) as Row | undefined;
   return r ? toPost(r) : null;
 }
@@ -387,12 +387,12 @@ export async function getProjects(opts: { includeUnpublished?: boolean; limit?: 
   await connection();
   const sql = `SELECT * FROM projects ${opts.includeUnpublished ? "" : "WHERE published = 1"}
     ORDER BY completed_on DESC, id DESC ${opts.limit ? "LIMIT " + Number(opts.limit) : ""}`;
-  return (db().prepare(sql).all() as Row[]).map(toProject);
+  return (await db().prepare(sql).all() as Row[]).map(toProject);
 }
 
 export async function getProjectBySlug(slug: string) {
   await connection();
-  const r = db().prepare("SELECT * FROM projects WHERE slug = ? AND published = 1").get(slug) as Row | undefined;
+  const r = await db().prepare("SELECT * FROM projects WHERE slug = ? AND published = 1").get(slug) as Row | undefined;
   return r ? toProject(r) : null;
 }
 
@@ -407,7 +407,7 @@ export async function getDownloads(opts: { includeUnpublished?: boolean; product
     where.push("d.product_id = ?");
     args.push(opts.productId);
   }
-  const rows = db()
+  const rows = await db()
     .prepare(
       `SELECT d.*, p.name AS product_name FROM downloads d LEFT JOIN products p ON p.id = d.product_id
        ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY d.category, d.title`,
@@ -429,7 +429,7 @@ export async function getDownloads(opts: { includeUnpublished?: boolean; product
 
 export async function getDealers(opts: { includeUnpublished?: boolean } = {}) {
   await connection();
-  const rows = db()
+  const rows = await db()
     .prepare(`SELECT * FROM dealers ${opts.includeUnpublished ? "" : "WHERE published = 1"} ORDER BY state, city, name`)
     .all() as Row[];
   return rows.map<Dealer>((r) => ({

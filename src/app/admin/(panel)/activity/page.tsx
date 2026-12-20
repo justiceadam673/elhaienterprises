@@ -7,7 +7,7 @@ export const metadata = { title: "Activity log" };
 
 export default async function Activity() {
   await requireUser("admin");
-  const rows = db().prepare("SELECT * FROM activity ORDER BY id DESC LIMIT 300").all() as Record<string, string>[];
+  const rows = await db().prepare("SELECT * FROM activity ORDER BY id DESC LIMIT 300").all() as Record<string, string>[];
   return (
     <>
       <PageHead title="Activity log" sub="The last 300 actions taken in the dashboard, including failed sign-ins." />

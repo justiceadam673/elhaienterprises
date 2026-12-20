@@ -1,4 +1,14 @@
+# Self-hosting (VPS): runs the website and its Postgres database together.
 services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: elhai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-this-password}
+      POSTGRES_DB: elhai
+    volumes:
+      - elhai-db:/var/lib/postgresql/data
+    restart: unless-stopped
   web:
     build:
       context: .
@@ -7,10 +17,15 @@ services:
         NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID:-}
         NEXT_PUBLIC_META_PIXEL_ID: ${NEXT_PUBLIC_META_PIXEL_ID:-}
     env_file: .env
+    environment:
+      DATABASE_URL: postgres://elhai:${POSTGRES_PASSWORD:-change-this-password}@db:5432/elhai?sslmode=disable
+    depends_on:
+      - db
     ports:
       - "3000:3000"
     volumes:
-      - elhai-data:/app/data
+      - elhai-uploads:/app/data
     restart: unless-stopped
 volumes:
-  elhai-data:
+  elhai-db:
+  elhai-uploads:

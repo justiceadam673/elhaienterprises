@@ -10,6 +10,6 @@ export async function POST(request: Request) {
   if (body.website) return Response.json({ ok: true });
   const parsed = z.string().trim().toLowerCase().email().max(160).safeParse(body.email);
   if (!parsed.success) return Response.json({ error: "Please enter a valid email address." }, { status: 422 });
-  db().prepare("INSERT OR IGNORE INTO newsletter (email) VALUES (?)").run(parsed.data);
+  await db().prepare("INSERT INTO newsletter (email) VALUES (?) ON CONFLICT (email) DO NOTHING").run(parsed.data);
   return Response.json({ ok: true });
 }

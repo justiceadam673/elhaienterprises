@@ -41,7 +41,7 @@ function salesRecipients(settings: Record<string, string>) {
 /* ------------------------------------------------------------- enquiries */
 
 export async function createEnquiry(input: EnquiryInput, attachment = "") {
-  const r = db()
+  const r = await db()
     .prepare(
       `INSERT INTO enquiries (type, name, phone, email, state, city, customer_type, business_name, product_interest,
         quantity, message, attachment, source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -126,19 +126,20 @@ interface PricedLine {
  * Creates an order. Prices and availability always come from the database,
  * never from the browser, so a customer cannot change what they pay.
  */
-export function createOrder(input: OrderInput) {
-  return transaction(() => {
+export async function createOrder(input: OrderInput) {
+  return transaction(async () => {
     const conn = db();
     const lines: PricedLine[] = [];
     const merged = new Map<number, number>();
     for (const i of input.items) merged.set(i.productId, (merged.get(i.productId) ?? 0) + i.qty);
 
     for (const [productId, qty] of merged) {
-      const p = conn
+      // FOR UPDATE locks the product row so two people can't buy the last unit at the same time.
+      const p = (await conn
         .prepare(
-          "SELECT id, name, price_kobo, show_price, stock_status, stock_qty, published FROM products WHERE id = ?",
+          "SELECT id, name, price_kobo, show_price, stock_status, stock_qty, published FROM products WHERE id = ? FOR UPDATE",
         )
-        .get(productId) as Record<string, unknown> | undefined;
+        .get(productId)) as Record<string, unknown> | undefined;
       if (!p || !p.published) throw new OrderError("One of the products in your cart is no longer available.");
       if (!p.show_price || p.price_kobo == null)
         throw new OrderError(`${p.name} is priced on request. Please request a quote for it instead.`);
@@ -153,7 +154,7 @@ export function createOrder(input: OrderInput) {
     const notes = [input.installation ? "Customer would like installation support." : "", input.notes]
       .filter(Boolean)
       .join("\n");
-    const r = conn
+    const r = await conn
       .prepare(
         `INSERT INTO orders (ref, payment_method, customer_name, phone, email, customer_type, state, city, address, notes,
           subtotal_kobo, total_kobo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -179,12 +180,12 @@ export function createOrder(input: OrderInput) {
     const decrement = conn.prepare(
       `UPDATE products SET stock_qty = stock_qty - ?,
          stock_status = CASE WHEN stock_qty - ? <= 0 THEN 'out_of_stock' WHEN stock_qty - ? <= 3 THEN 'low_stock' ELSE stock_status END,
-         updated_at = datetime('now')
+         updated_at = now()
        WHERE id = ? AND stock_qty IS NOT NULL`,
     );
     for (const l of lines) {
-      insertItem.run(orderId, l.productId, l.name, l.unitKobo, l.qty);
-      decrement.run(l.qty, l.qty, l.qty, l.productId);
+      await insertItem.run(orderId, l.productId, l.name, l.unitKobo, l.qty);
+      await decrement.run(l.qty, l.qty, l.qty, l.productId);
     }
     return { id: orderId, ref, subtotal, lines };
   });
@@ -214,19 +215,17 @@ export interface OrderRecord {
   items: { productId: number | null; name: string; unitPriceKobo: number; qty: number; slug?: string }[];
 }
 
-export function getOrder(where: { ref?: string; id?: number }): OrderRecord | null {
+export async function getOrder(where: { ref?: string; id?: number }): Promise<OrderRecord | null> {
   const conn = db();
-  const r = (
-    where.ref
-      ? conn.prepare("SELECT * FROM orders WHERE ref = ?").get(where.ref)
-      : conn.prepare("SELECT * FROM orders WHERE id = ?").get(where.id ?? -1)
-  ) as Record<string, unknown> | undefined;
+  const r = (await (where.ref
+    ? conn.prepare("SELECT * FROM orders WHERE ref = ?").get(where.ref)
+    : conn.prepare("SELECT * FROM orders WHERE id = ?").get(where.id ?? -1))) as Record<string, unknown> | undefined;
   if (!r) return null;
-  const items = conn
+  const items = (await conn
     .prepare(
       "SELECT oi.*, p.slug FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id WHERE order_id = ? ORDER BY oi.id",
     )
-    .all(Number(r.id)) as Record<string, unknown>[];
+    .all(Number(r.id))) as Record<string, unknown>[];
   return {
     id: Number(r.id),
     ref: String(r.ref),
@@ -259,8 +258,8 @@ export function getOrder(where: { ref?: string; id?: number }): OrderRecord | nu
 }
 
 /** A short token that lets the browser that placed an order view it without logging in. */
-export function orderAccessToken(ref: string) {
-  return crypto.createHmac("sha256", sessionSecret()).update(`order:${ref}`).digest("base64url").slice(0, 22);
+export async function orderAccessToken(ref: string) {
+  return crypto.createHmac("sha256", await sessionSecret()).update(`order:${ref}`).digest("base64url").slice(0, 22);
 }
 
 export function phonesMatch(a: string, b: string) {
@@ -306,7 +305,7 @@ export async function notifyOrderPlaced(order: OrderRecord) {
         `Thank you for your order`,
         `<p style="line-height:1.6">Hi ${escape(order.customerName.split(" ")[0])}, we've received order <strong>${order.ref}</strong>. Our team will call you to confirm availability and delivery cost before dispatch.</p>${itemsHtml}${bank}
         <p style="line-height:1.6">${escape(settings.delivery_note)}</p>
-        <p><a href="${absoluteUrl(`/orders/${order.ref}?t=${orderAccessToken(order.ref)}`)}">View your order</a></p>`,
+        <p><a href="${absoluteUrl(`/orders/${order.ref}?t=${await orderAccessToken(order.ref)}`)}">View your order</a></p>`,
         settings.brand_name,
       ),
     });
@@ -337,7 +336,7 @@ export async function paystackInitialize(order: OrderRecord) {
   });
   const data = (await res.json()) as { status: boolean; message: string; data?: { authorization_url: string } };
   if (!res.ok || !data.status || !data.data) throw new OrderError(data.message || "Could not start payment.");
-  db().prepare("UPDATE orders SET payment_reference = ?, updated_at = datetime('now') WHERE id = ?").run(reference, order.id);
+  await db().prepare("UPDATE orders SET payment_reference = ?, updated_at = now() WHERE id = ?").run(reference, order.id);
   return data.data.authorization_url;
 }
 
@@ -353,11 +352,11 @@ export async function paystackVerify(reference: string): Promise<OrderRecord | n
     status: boolean;
     data?: { status: string; amount: number; currency: string; reference: string };
   };
-  const row = db().prepare("SELECT id FROM orders WHERE payment_reference = ?").get(reference) as
+  const row = await db().prepare("SELECT id FROM orders WHERE payment_reference = ?").get(reference) as
     | { id: number }
     | undefined;
   if (!row) return null;
-  const order = getOrder({ id: Number(row.id) });
+  const order = await getOrder({ id: Number(row.id) });
   if (!order) return null;
   if (
     data.status &&
@@ -366,17 +365,17 @@ export async function paystackVerify(reference: string): Promise<OrderRecord | n
     data.data.amount >= order.totalKobo &&
     order.paymentStatus !== "paid"
   ) {
-    markOrderPaid(order.id, reference);
+    await markOrderPaid(order.id, reference);
     return getOrder({ id: order.id });
   }
   return order;
 }
 
-export function markOrderPaid(orderId: number, reference: string) {
-  db()
+export async function markOrderPaid(orderId: number, reference: string) {
+  await db()
     .prepare(
       `UPDATE orders SET payment_status = 'paid', payment_reference = ?,
-        status = CASE WHEN status = 'pending_payment' THEN 'paid' ELSE status END, updated_at = datetime('now')
+        status = CASE WHEN status = 'pending_payment' THEN 'paid' ELSE status END, updated_at = now()
        WHERE id = ?`,
     )
     .run(reference, orderId);

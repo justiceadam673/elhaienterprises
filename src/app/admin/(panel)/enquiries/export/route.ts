@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     where.push("status = ?");
     args.push(status);
   }
-  const rows = db()
+  const rows = await db()
     .prepare(`SELECT * FROM enquiries ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY created_at DESC`)
     .all(...args) as Record<string, unknown>[];
   const cols = ["id", "created_at", "type", "status", "name", "phone", "email", "business_name", "customer_type", "state", "city", "product_interest", "quantity", "message", "source", "admin_notes"];

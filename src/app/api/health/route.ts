@@ -1,9 +1,9 @@
 import { db } from "@/lib/db";
 
-export function GET() {
+export async function GET() {
   let database = "ok";
   try {
-    db().prepare("SELECT 1").get();
+    await db().prepare("SELECT 1").get();
   } catch {
     database = "error";
   }

@@ -7,5 +7,5 @@ export async function GET(request: Request) {
   const reference = url.searchParams.get("reference") || url.searchParams.get("trxref") || "";
   const order = await paystackVerify(reference).catch(() => null);
   if (!order) redirect("/orders/track?payment=unknown");
-  redirect(`/orders/${order.ref}?t=${orderAccessToken(order.ref)}${order.paymentStatus === "paid" ? "&paid=1" : "&payfail=1"}`);
+  redirect(`/orders/${order.ref}?t=${await orderAccessToken(order.ref)}${order.paymentStatus === "paid" ? "&paid=1" : "&payfail=1"}`);
 }

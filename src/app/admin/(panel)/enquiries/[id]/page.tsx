@@ -14,7 +14,7 @@ export default async function AdminEnquiry({ params, searchParams }: PageProps<"
   const user = await requireUser();
   const { id } = await params;
   const sp = await searchParams;
-  const e = db().prepare("SELECT * FROM enquiries WHERE id = ?").get(Number(id)) as Record<string, string> | undefined;
+  const e = await db().prepare("SELECT * FROM enquiries WHERE id = ?").get(Number(id)) as Record<string, string> | undefined;
   if (!e) notFound();
   const rows: [string, string][] = [
     ["Phone", e.phone],
@@ -58,7 +58,7 @@ export default async function AdminEnquiry({ params, searchParams }: PageProps<"
           )}
           {e.attachment && (
             <p>
-              <a className="a-btn" href={`/admin/files/${e.attachment}`}>
+              <a className="a-btn" href={/^https?:\/\//.test(e.attachment) ? e.attachment : `/admin/files/${e.attachment}`} target="_blank" rel="noopener noreferrer">
                 Download attachment
               </a>
             </p>

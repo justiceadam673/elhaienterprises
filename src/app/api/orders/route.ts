@@ -21,10 +21,10 @@ export async function POST(request: Request) {
   }
 
   try {
-    const created = createOrder(input);
-    const order = getOrder({ id: created.id })!;
+    const created = await createOrder(input);
+    const order = (await getOrder({ id: created.id }))!;
     await notifyOrderPlaced(order);
-    const token = orderAccessToken(order.ref);
+    const token = await orderAccessToken(order.ref);
     let redirect = `/orders/${order.ref}?t=${token}&new=1`;
     if (input.paymentMethod === "paystack") {
       try {

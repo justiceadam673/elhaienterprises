@@ -23,9 +23,9 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   const { ref } = await params;
   const sp = await searchParams;
   const token = typeof sp.t === "string" ? sp.t : "";
-  const order = getOrder({ ref: ref.toUpperCase() });
+  const order = await getOrder({ ref: ref.toUpperCase() });
 
-  if (!order || !token || !safeEqual(token, orderAccessToken(order.ref))) {
+  if (!order || !token || !safeEqual(token, await orderAccessToken(order.ref))) {
     return (
       <>
         <PageHero title="View your order" intro="For your privacy, confirm the phone number used for this order." crumbs={[{ name: "Order" }]} />
