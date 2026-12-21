@@ -21,8 +21,8 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
   const month = "date_trunc('month', created_at) = date_trunc('month', now())";
   const kpi = {
     ordersMonth: Number((await q(`SELECT COUNT(*) n FROM orders WHERE ${month} AND status != 'cancelled'`)).n),
-    revenueMonth: Number((await q(`SELECT COALESCE(SUM(total_kobo),0) n FROM orders WHERE ${month} AND payment_status = 'paid'`)).n),
-    pipeline: Number((await q(`SELECT COALESCE(SUM(total_kobo),0) n FROM orders WHERE payment_status != 'paid' AND status != 'cancelled'`)).n),
+    revenueMonth: Number((await q(`SELECT COALESCE(SUM(amount_paid_kobo),0) n FROM orders WHERE ${month} AND status != 'cancelled'`)).n),
+    pipeline: Number((await q(`SELECT COALESCE(SUM(total_kobo - amount_paid_kobo),0) n FROM orders WHERE payment_status != 'paid' AND status != 'cancelled'`)).n),
     newLeads: Number((await q(`SELECT COUNT(*) n FROM enquiries WHERE status = 'new'`)).n),
     leadsMonth: Number((await q(`SELECT COUNT(*) n FROM enquiries WHERE ${month}`)).n),
     dealerApps: Number((await q(`SELECT COUNT(*) n FROM enquiries WHERE type = 'dealer' AND ${month}`)).n),
@@ -50,6 +50,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
     [!SITE_URL.includes("localhost"), "Set your live web address (NEXT_PUBLIC_SITE_URL)", "/admin/settings#integrations"],
     [Boolean(process.env.NEXT_PUBLIC_GA_ID), "Connect Google Analytics (NEXT_PUBLIC_GA_ID)", "/admin/settings#integrations"],
     [paystackEnabled(), "Optional: enable card payments (PAYSTACK_SECRET_KEY)", "/admin/settings#integrations"],
+    [Boolean(process.env.CRON_SECRET), "Turn on daily backups (CRON_SECRET)", "/admin/settings#integrations"],
     [user.totpEnabled, "Turn on two-factor sign-in for your account", "/admin/account"],
   ];
   const todo = checklist.filter(([done]) => !done);

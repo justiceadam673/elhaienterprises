@@ -42,6 +42,8 @@ export const orderSchema = z.object({
   notes: text(1000).default(""),
   paymentMethod: z.enum(["bank_transfer", "paystack"]),
   installation: z.boolean().default(false),
+  /** The total the customer saw. The order is refused if prices have changed since. */
+  expectedTotalKobo: z.number().int().nonnegative().optional(),
 });
 export type OrderInput = z.infer<typeof orderSchema>;
 

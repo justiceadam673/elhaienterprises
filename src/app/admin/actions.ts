@@ -17,7 +17,7 @@ import {
   verifyPassword,
   verifyTotp,
 } from "@/lib/auth";
-import { ENQUIRY_STATUSES, markOrderPaid, ORDER_STATUSES } from "@/lib/commerce";
+import { ENQUIRY_STATUSES, getOrder, OrderError, recordPayment, updateOrderDetails } from "@/lib/commerce";
 import { db } from "@/lib/db";
 import { slugify } from "@/lib/format";
 import { clientIp, rateLimit } from "@/lib/ratelimit";
@@ -25,6 +25,8 @@ import { DEFAULT_SETTINGS } from "@/lib/seed";
 import { deleteUpload, saveUpload } from "@/lib/uploads";
 
 type Row = Record<string, unknown>;
+/** Returned to SafeForm: an error is shown above the save button and everything typed stays in place. */
+export type FormState = { error: string } | null;
 const str = (fd: FormData, k: string, max = 5000) => String(fd.get(k) ?? "").trim().slice(0, max);
 const num = (fd: FormData, k: string): number | null => {
   const v = str(fd, k).replace(/[,₦\s]/g, "");
@@ -59,7 +61,13 @@ export async function loginAction(_prev: { error?: string; needCode?: boolean } 
   await ensureEnvAdmin();
   const ip = clientIp(await headers());
   const email = str(fd, "email", 160).toLowerCase();
-  if (!rateLimit(`login:${ip}`, 10, 15 * 60_000) || !rateLimit(`login:${email}`, 6, 15 * 60_000)) {
+  const window = 15 * 60_000;
+  // The limit per email across all connections is higher, so a stranger can't easily lock the owner out.
+  const allowed =
+    (await rateLimit(`login:${ip}`, 10, window)) &&
+    (await rateLimit(`login:${email}:${ip}`, 6, window)) &&
+    (await rateLimit(`login:${email}`, 40, window));
+  if (!allowed) {
     return { error: "Too many sign-in attempts. Please wait 15 minutes." };
   }
   const user = await db().prepare("SELECT * FROM users WHERE email = ? AND active = 1").get(email) as Row | undefined;
@@ -101,11 +109,11 @@ export async function logoutAction() {
 
 /* ============================================================== products */
 
-export async function saveProduct(fd: FormData) {
+export async function saveProduct(_prev: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
   const id = num(fd, "id");
   const name = str(fd, "name", 200);
-  if (!name) redirect(`/admin/products/${id ?? "new"}?error=${encodeURIComponent("Name is required")}`);
+  if (!name) return { error: "Name is required" };
   const categoryId = num(fd, "category_id");
   const price = num(fd, "price");
   const compare = num(fd, "compare_price");
@@ -125,7 +133,7 @@ export async function saveProduct(fd: FormData) {
       try {
         images.push((await saveUpload(f, { area: "public", kind: "image", folder: "products" })).url);
       } catch (e) {
-        redirect(`/admin/products/${id ?? "new"}?error=${encodeURIComponent((e as Error).message)}`);
+        return { error: (e as Error).message };
       }
     }
   }
@@ -135,7 +143,7 @@ export async function saveProduct(fd: FormData) {
     try {
       datasheet = (await saveUpload(ds, { area: "public", kind: "document", maxBytes: 20 * 1024 * 1024, folder: "documents" })).url;
     } catch (e) {
-      redirect(`/admin/products/${id ?? "new"}?error=${encodeURIComponent((e as Error).message)}`);
+      return { error: (e as Error).message };
     }
   }
 
@@ -173,9 +181,27 @@ export async function saveProduct(fd: FormData) {
   const keys = Object.keys(values);
   let productId = id;
   if (id) {
+    // Orders can change stock while this form is open, so only save the change staff made, not the old numbers.
+    const { stock_qty: qty, stock_status: stockStatus, ...rest } = values;
+    const qtyWas = num(fd, "stock_qty_was");
+    const sets = Object.keys(rest).map((k) => `${k} = ?`);
+    const args = Object.values(rest) as (string | number | null)[];
+    if (qty !== qtyWas) {
+      if (qty != null && qtyWas != null) {
+        sets.push("stock_qty = GREATEST(0, COALESCE(stock_qty, ?::int) + ?::int)");
+        args.push(qtyWas, qty - qtyWas);
+      } else {
+        sets.push("stock_qty = ?");
+        args.push(qty);
+      }
+    }
+    if (stockStatus !== str(fd, "stock_status_was")) {
+      sets.push("stock_status = ?");
+      args.push(stockStatus);
+    }
     await db()
-      .prepare(`UPDATE products SET ${keys.map((k) => `${k} = ?`).join(", ")}, updated_at = now() WHERE id = ?`)
-      .run(...(Object.values(values) as (string | number | null)[]), id);
+      .prepare(`UPDATE products SET ${sets.join(", ")}, updated_at = now() WHERE id = ?`)
+      .run(...args, id);
     await logActivity(user, "product.update", `${id} ${name}`);
   } else {
     const r = await db()
@@ -185,7 +211,7 @@ export async function saveProduct(fd: FormData) {
     await logActivity(user, "product.create", `${productId} ${name}`);
   }
   refreshSite();
-  redirect(`/admin/products/${productId}?saved=1`);
+  redirect(`/admin/products/${productId}?saved=${Date.now()}`);
 }
 
 export async function quickUpdateProduct(fd: FormData) {
@@ -194,9 +220,11 @@ export async function quickUpdateProduct(fd: FormData) {
   if (!id) return;
   const price = num(fd, "price");
   const stockStatus = str(fd, "stock_status");
+  // Leave the stock status alone unless it was changed here: an order may have sold the product out since the page opened.
+  const changed = ["in_stock", "low_stock", "out_of_stock", "preorder"].includes(stockStatus) && stockStatus !== str(fd, "stock_status_was");
   await db()
-    .prepare("UPDATE products SET price_kobo = ?, stock_status = ?, updated_at = now() WHERE id = ?")
-    .run(price != null ? Math.round(price * 100) : null, ["in_stock", "low_stock", "out_of_stock", "preorder"].includes(stockStatus) ? stockStatus : "in_stock", id);
+    .prepare("UPDATE products SET price_kobo = ?, stock_status = CASE WHEN ?::boolean THEN ? ELSE stock_status END, updated_at = now() WHERE id = ?")
+    .run(price != null ? Math.round(price * 100) : null, changed, stockStatus, id);
   await logActivity(user, "product.quick-update", String(id));
   refreshSite();
   redirect("/admin/products?saved=1");
@@ -245,34 +273,42 @@ export async function updateOrder(fd: FormData) {
   const user = await requireUser();
   const id = num(fd, "id");
   if (!id) return;
-  const status = str(fd, "status");
-  const order = await db().prepare("SELECT * FROM orders WHERE id = ?").get(id) as Row | undefined;
-  if (!order) redirect("/admin/orders");
   const delivery = num(fd, "delivery");
-  const deliveryKobo = delivery != null ? Math.round(delivery * 100) : null;
-  const total = Number(order!.subtotal_kobo) + (deliveryKobo ?? 0);
-  await db()
-    .prepare("UPDATE orders SET status = ?, delivery_kobo = ?, total_kobo = ?, admin_notes = ?, updated_at = now() WHERE id = ?")
-    .run(status in ORDER_STATUSES ? status : String(order!.status), deliveryKobo, total, str(fd, "admin_notes", 4000), id);
-  // Return stock if an order is cancelled.
-  if (status === "cancelled" && order!.status !== "cancelled") {
-    const items = await db().prepare("SELECT product_id, qty FROM order_items WHERE order_id = ?").all(id) as Row[];
-    for (const it of items) {
-      await db()
-        .prepare("UPDATE products SET stock_qty = stock_qty + ?, stock_status = CASE WHEN stock_status = 'out_of_stock' THEN 'in_stock' ELSE stock_status END WHERE id = ? AND stock_qty IS NOT NULL")
-        .run(Number(it.qty), Number(it.product_id));
-    }
+  let saved: { ref: string; status: string } | null = null;
+  try {
+    saved = await updateOrderDetails(id, {
+      status: str(fd, "status"),
+      deliveryKobo: delivery != null ? Math.max(0, Math.round(delivery * 100)) : null,
+      adminNotes: str(fd, "admin_notes", 4000),
+    });
+  } catch (e) {
+    if (!(e instanceof OrderError)) throw e;
+    redirect(`/admin/orders/${id}?error=${encodeURIComponent(e.message)}`);
   }
-  await logActivity(user, "order.update", `${order!.ref} → ${status}`);
+  if (!saved) redirect("/admin/orders");
+  await logActivity(user, "order.update", `${saved.ref} → ${saved.status}`);
+  refreshSite();
   redirect(`/admin/orders/${id}?saved=1`);
 }
 
-export async function markPaidAction(fd: FormData) {
+export async function recordPaymentAction(fd: FormData) {
   const user = await requireUser();
   const id = num(fd, "id");
   if (!id) return;
-  await markOrderPaid(id, str(fd, "reference", 120) || "manual");
-  await logActivity(user, "order.mark-paid", String(id));
+  const amount = num(fd, "amount");
+  if (amount == null || amount <= 0) redirect(`/admin/orders/${id}?error=${encodeURIComponent("Enter the amount you received.")}`);
+  const order = await getOrder({ id });
+  if (!order) redirect("/admin/orders");
+  // form_id is new each time the page loads, so a double click records the money once.
+  const formId = str(fd, "form_id", 60).replace(/[^a-z0-9-]/gi, "");
+  if (!formId) return;
+  await recordPayment(id, {
+    reference: `manual-${id}-${formId}`,
+    method: "manual",
+    amountKobo: Math.round(amount * 100),
+    note: str(fd, "reference", 120),
+  });
+  await logActivity(user, "order.payment", `${order.ref} ₦${amount}`);
   redirect(`/admin/orders/${id}?saved=1`);
 }
 
@@ -303,18 +339,18 @@ export async function deleteEnquiry(fd: FormData) {
 
 /* ================================================================= posts */
 
-export async function savePost(fd: FormData) {
+export async function savePost(_prev: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
   const id = num(fd, "id");
   const title = str(fd, "title", 200);
-  if (!title) redirect(`/admin/posts/${id ?? "new"}?error=Title%20is%20required`);
+  if (!title) return { error: "Title is required" };
   let cover = str(fd, "cover_image", 500);
   const file = fd.get("cover_file");
   if (file instanceof File && file.size > 0) {
     try {
       cover = (await saveUpload(file, { area: "public", kind: "image", folder: "posts" })).url;
     } catch (e) {
-      redirect(`/admin/posts/${id ?? "new"}?error=${encodeURIComponent((e as Error).message)}`);
+      return { error: (e as Error).message };
     }
   }
   const publishedAt = str(fd, "published_at", 30).replace("T", " ") || new Date().toISOString().slice(0, 19).replace("T", " ");
@@ -342,7 +378,7 @@ export async function savePost(fd: FormData) {
   }
   await logActivity(user, id ? "post.update" : "post.create", title);
   refreshSite();
-  redirect(`/admin/posts/${postId}?saved=1`);
+  redirect(`/admin/posts/${postId}?saved=${Date.now()}`);
 }
 
 export async function deletePost(fd: FormData) {
@@ -357,11 +393,11 @@ export async function deletePost(fd: FormData) {
 
 /* ============================================================== projects */
 
-export async function saveProject(fd: FormData) {
+export async function saveProject(_prev: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
   const id = num(fd, "id");
   const title = str(fd, "title", 200);
-  if (!title) redirect(`/admin/projects/${id ?? "new"}?error=Title%20is%20required`);
+  if (!title) return { error: "Title is required" };
   let cover = str(fd, "cover_image", 500);
   const gallery = fd.getAll("keep_gallery").map(String);
   try {
@@ -371,7 +407,7 @@ export async function saveProject(fd: FormData) {
       if (f instanceof File && f.size > 0) gallery.push((await saveUpload(f, { area: "public", kind: "image", folder: "projects" })).url);
     }
   } catch (e) {
-    redirect(`/admin/projects/${id ?? "new"}?error=${encodeURIComponent((e as Error).message)}`);
+    return { error: (e as Error).message };
   }
   const segment = ["residential", "commercial", "mini-grid"].includes(str(fd, "segment")) ? str(fd, "segment") : "residential";
   const v = [
@@ -400,7 +436,7 @@ export async function saveProject(fd: FormData) {
   }
   await logActivity(user, id ? "project.update" : "project.create", title);
   refreshSite();
-  redirect(`/admin/projects/${projectId}?saved=1`);
+  redirect(`/admin/projects/${projectId}?saved=${Date.now()}`);
 }
 
 export async function deleteProject(fd: FormData) {
@@ -415,7 +451,7 @@ export async function deleteProject(fd: FormData) {
 
 /* ============================================================= downloads */
 
-export async function addDownload(fd: FormData) {
+export async function addDownload(_prev: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
   const title = str(fd, "title", 200);
   let url = str(fd, "url", 500);
@@ -428,16 +464,16 @@ export async function addDownload(fd: FormData) {
       size = saved.size;
     }
   } catch (e) {
-    redirect(`/admin/downloads?error=${encodeURIComponent((e as Error).message)}`);
+    return { error: (e as Error).message };
   }
-  if (!title || !(url.startsWith("/media/") || /^https:\/\//.test(url))) redirect("/admin/downloads?error=Add%20a%20title%20and%20a%20file%20or%20https%20link");
+  if (!title || !(url.startsWith("/media/") || /^https:\/\//.test(url))) return { error: "Add a title and a file or https link" };
   const productId = num(fd, "product_id");
   await db()
     .prepare("INSERT INTO downloads (title, category, product_id, url, size_bytes) VALUES (?,?,?,?,?)")
     .run(title, str(fd, "category", 30) || "datasheet", productId || null, url, size);
   await logActivity(user, "download.add", title);
   refreshSite();
-  redirect("/admin/downloads?saved=1");
+  redirect(`/admin/downloads?saved=${Date.now()}`);
 }
 
 export async function deleteDownload(fd: FormData) {

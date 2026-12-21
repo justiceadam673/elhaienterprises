@@ -39,6 +39,7 @@ const TONES: Record<string, string> = {
   out_of_stock: "red",
   preorder: "blue",
   unpaid: "amber",
+  part_paid: "amber",
 };
 
 export function Pill({ value, label }: { value: string; label?: string }) {

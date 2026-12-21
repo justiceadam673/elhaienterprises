@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { formatNaira } from "@/lib/format";
 
 export interface CartLine {
   productId: number;
@@ -109,4 +110,74 @@ export function useCart() {
   const ctx = useContext(CartContext);
   if (!ctx) throw new Error("useCart must be used inside CartProvider");
   return ctx;
+}
+
+interface Fresh {
+  id: number;
+  name: string;
+  priceKobo: number | null;
+  stockStatus: string;
+  stockQty: number | null;
+}
+
+/** Compares cart lines with the shop's current prices and stock. */
+function compareCart(lines: CartLine[], products: Fresh[]) {
+  const map = new Map(products.map((p) => [p.id, p]));
+  const notices: string[] = [];
+  const next = lines.flatMap((l) => {
+    const p = map.get(l.productId);
+    if (!p || p.priceKobo == null || p.stockStatus === "out_of_stock") {
+      notices.push(`${l.name} is no longer available online and was removed. Request a quote for it instead.`);
+      return [];
+    }
+    let qty = l.qty;
+    if (p.stockQty != null && qty > p.stockQty) {
+      qty = Math.max(1, p.stockQty);
+      notices.push(`Only ${p.stockQty} × ${p.name} available. Quantity updated.`);
+    }
+    if (p.priceKobo !== l.priceKobo) notices.push(`The price of ${p.name} changed from ${formatNaira(l.priceKobo)} to ${formatNaira(p.priceKobo)}.`);
+    return [{ ...l, name: p.name, priceKobo: p.priceKobo, qty }];
+  });
+  return { notices, next };
+}
+
+/** Brings the cart up to date when the page opens, and again whenever `refresh` is called. Says what changed. */
+export function useFreshCart() {
+  const { lines, ready, replace } = useCart();
+  const [notices, setNotices] = useState<string[]>([]);
+
+  async function refresh() {
+    if (!lines.length) return;
+    try {
+      const res = await fetch(`/api/products?ids=${lines.map((l) => l.productId).join(",")}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const { products } = (await res.json()) as { products: Fresh[] };
+      const result = compareCart(lines, products);
+      if (result.notices.length) {
+        setNotices(result.notices);
+        replace(result.next);
+      }
+    } catch {
+      /* offline: the server still checks prices when the order is placed */
+    }
+  }
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after the fetch, not during the effect
+    if (ready) void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh once per page load
+  }, [ready]);
+
+  return { notices, refresh };
+}
+
+export function CartNotices({ notices }: { notices: string[] }) {
+  if (!notices.length) return null;
+  return (
+    <div className="notice notice-warn" role="status">
+      {notices.map((n) => (
+        <p key={n}>{n}</p>
+      ))}
+    </div>
+  );
 }

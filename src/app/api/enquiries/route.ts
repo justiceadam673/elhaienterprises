@@ -5,7 +5,7 @@ import { enquirySchema, fieldErrors } from "@/lib/validation";
 
 export async function POST(request: Request) {
   const ip = clientIp(request.headers);
-  if (!rateLimit(`enq:${ip}`, 8, 10 * 60_000)) {
+  if (!(await rateLimit(`enq:${ip}`, 8, 10 * 60_000))) {
     return Response.json({ error: "Too many requests. Please wait a few minutes and try again." }, { status: 429 });
   }
   let form: FormData;
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   const file = form.get("attachment");
   if (file instanceof File && file.size > 0) {
     try {
-      const saved = await saveUpload(file, { area: "private", kind: "document", maxBytes: 5 * 1024 * 1024, folder: "enquiries" });
+      const saved = await saveUpload(file, { area: "private", kind: "document", maxBytes: 4 * 1024 * 1024, folder: "enquiries" });
       attachment = saved.path;
     } catch (error) {
       return Response.json({ error: (error as Error).message, fields: { attachment: (error as Error).message } }, { status: 422 });

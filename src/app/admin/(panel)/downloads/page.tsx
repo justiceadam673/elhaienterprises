@@ -1,3 +1,4 @@
+import { SafeForm } from "@/components/admin/SafeForm";
 import { ConfirmButton, Empty, Field, Flash, PageHead } from "@/components/admin/ui";
 import { requireUser } from "@/lib/auth";
 import { getDownloads, getProducts } from "@/lib/data";
@@ -14,7 +15,7 @@ export default async function AdminDownloads({ searchParams }: PageProps<"/admin
     <>
       <PageHead title="Downloads" sub="Datasheets, manuals, warranty documents and brochures. Linked documents also appear on product pages." />
       <Flash sp={sp} />
-      <form action={addDownload} className="a-card a-form">
+      <SafeForm key={String(sp.saved)} action={addDownload} className="a-card a-form">
         <h2>Add a document</h2>
         <div className="a-fields">
           <Field label="Title">
@@ -39,7 +40,7 @@ export default async function AdminDownloads({ searchParams }: PageProps<"/admin
               ))}
             </select>
           </Field>
-          <Field label="Upload file" hint="PDF, Word, Excel or image up to 25 MB">
+          <Field label="Upload file" hint="PDF, Word, Excel or image up to 4 MB. For larger files, paste a link">
             <input type="file" name="file" accept=".pdf,.docx,.doc,.xlsx,.xls,.jpg,.jpeg,.png,.webp" />
           </Field>
           <Field label="Or paste an https link">
@@ -47,7 +48,7 @@ export default async function AdminDownloads({ searchParams }: PageProps<"/admin
           </Field>
         </div>
         <button className="a-btn a-btn-primary">Add document</button>
-      </form>
+      </SafeForm>
       {downloads.length ? (
         <div className="a-table-wrap">
           <table className="a-table">

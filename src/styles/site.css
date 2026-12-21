@@ -3055,3 +3055,6 @@ body.menu-locked .whatsapp-float,
 body.menu-locked .mobile-buy-bar {
   display: none;
 }
+.bank-box + .bank-box {
+  margin-top: 18px;
+}

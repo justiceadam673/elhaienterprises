@@ -9,6 +9,7 @@ export function absoluteUrl(path = "/") {
 export function waNumber(phone: string) {
   let d = (phone || "").replace(/\D/g, "");
   if (d.startsWith("0") && d.length === 11) d = "234" + d.slice(1);
+  if (/^2340\d{10}$/.test(d)) d = "234" + d.slice(4); // typed as +234 0803…
   return d;
 }
 

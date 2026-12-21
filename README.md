@@ -50,7 +50,7 @@ The dashboard shows a **launch checklist** on its first screen. In short:
 4. **Deployments → Redeploy.** Tables and starter content are created on the first visit.
 5. **Plan:** Vercel's free Hobby plan is for non-commercial use. A shop should be on **Pro**.
 
-On Vercel, each upload is limited to about 4 MB (a Vercel request limit), so upload photos one or two at a time and compress large PDFs.
+On Vercel, everything sent in one save is limited to about 4 MB. Large photos are made smaller in the browser automatically; compress large PDFs yourself, or paste a link to them.
 
 ### On Railway
 
@@ -85,6 +85,7 @@ www.your-domain.com {
 | `NEXT_PUBLIC_META_PIXEL_ID` | Facebook/Instagram ads tracking (only after cookie consent). |
 | `DATABASE_URL` | Postgres connection string (set automatically by Vercel's Neon integration). |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob storage for uploads (set automatically when you connect a Blob store). |
+| `CRON_SECRET` | Turns on the daily database backup (see Backups). Long random text. |
 | `UPLOAD_DIR` | Only when not using Blob: where uploads are stored on disk. |
 
 Settings that start with `NEXT_PUBLIC_` are built into the pages, so rebuild after changing them.
@@ -103,6 +104,7 @@ Settings that start with `NEXT_PUBLIC_` are built into the pages, so rebuild aft
 ## 6. Backups
 
 - **Neon** keeps automatic point-in-time history, so you can restore the database to any moment in the recent past from the Neon console.
+- **Daily backup on Vercel:** set `CRON_SECRET` (any long random text, 32+ characters) in the project's environment variables and redeploy. Every night the site saves a copy of the database to `backups/` in your private Vercel Blob store and keeps the last 14 days. Passwords and sign-in secrets are left out, so staff accounts must be created again after a restore.
 - For your own copy: `DATABASE_URL=... npm run backup` exports every table to `backups/elhai-<date>.json`. Keep it somewhere off-site.
 - Files in Vercel Blob stay in Vercel. Download important ones (datasheets, photos) occasionally.
 
@@ -112,7 +114,7 @@ Settings that start with `NEXT_PUBLIC_` are built into the pages, so rebuild aft
 - Signed, HTTP-only admin sessions
 - Optional two-factor sign-in (authenticator app)
 - Administrator and editor roles
-- Sign-in rate limiting and an activity log
+- Sign-in rate limiting shared by all servers, and an activity log
 - Spam traps and rate limits on every public form
 - Uploads checked by real file type
 - Customer attachments private to staff

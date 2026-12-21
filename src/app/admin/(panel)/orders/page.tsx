@@ -77,7 +77,7 @@ export default async function AdminOrders({ searchParams }: PageProps<"/admin/or
                   </td>
                   <td>{formatNaira(Number(o.total_kobo))}</td>
                   <td>
-                    <Pill value={String(o.payment_status)} label={o.payment_status === "paid" ? "Paid" : o.payment_method === "paystack" ? "Card, unpaid" : "Transfer, unpaid"} />
+                    <Pill value={String(o.payment_status)} label={o.payment_status === "paid" ? "Paid" : o.payment_status === "part_paid" ? `${formatNaira(Number(o.total_kobo) - Number(o.amount_paid_kobo))} due` : o.payment_method === "paystack" ? "Card, unpaid" : "Transfer, unpaid"} />
                   </td>
                   <td>
                     <Pill value={String(o.status)} label={ORDER_STATUSES[String(o.status) as keyof typeof ORDER_STATUSES]} />

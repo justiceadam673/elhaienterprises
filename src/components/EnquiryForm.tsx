@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { CUSTOMER_TYPES, NIGERIAN_STATES } from "@/lib/nigeria";
+import { prepareUploads } from "@/lib/prepare-uploads";
 import { whatsappLink } from "@/lib/site";
 import { trackEvent } from "./ConsentAndAnalytics";
 import { ArrowIcon, CheckIcon, WhatsAppIcon } from "./icons";
@@ -45,6 +46,12 @@ export function EnquiryForm({ type, whatsapp = "", brand = "Elhai Energy", defau
     fd.set("elapsed", String(Date.now() - startedAt));
     setStatus("sending");
     setErrors({});
+    const tooLarge = await prepareUploads(fd);
+    if (tooLarge) {
+      setErrors({ attachment: tooLarge });
+      setStatus("error");
+      return;
+    }
     try {
       const res = await fetch("/api/enquiries", { method: "POST", body: fd });
       const json = await res.json().catch(() => ({}));
@@ -213,7 +220,7 @@ export function EnquiryForm({ type, whatsapp = "", brand = "Elhai Energy", defau
         </label>
         {show.attachment && (
           <label className="field-wide field-file">
-            Load list or project brief <small>(optional · PDF, image, Excel or Word, max 5 MB)</small>
+            Load list or project brief <small>(optional · PDF, image, Excel or Word, max 4 MB)</small>
             <input name="attachment" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.xls,.csv,.docx,.doc" {...aria("attachment")} />
             {err("attachment")}
           </label>

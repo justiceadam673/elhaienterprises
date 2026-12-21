@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { CartProvider } from "@/components/cart";
 import { CartToast } from "@/components/CartToast";
 import { ConsentAndAnalytics } from "@/components/ConsentAndAnalytics";
@@ -7,9 +8,11 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
 import { getCategories, getSettings } from "@/lib/data";
 import { absoluteUrl, SITE_URL } from "@/lib/site";
+import { releaseStaleStock } from "@/lib/stock";
 
 export default async function SiteLayout({ children }: LayoutProps<"/">) {
   const [settings, categories] = await Promise.all([getSettings(), getCategories()]);
+  after(() => releaseStaleStock().catch((error) => console.error("[stock] release failed", error)));
   const sameAs = ["facebook", "instagram", "linkedin", "youtube", "x", "tiktok"]
     .map((k) => settings[k as keyof typeof settings])
     .filter(Boolean);

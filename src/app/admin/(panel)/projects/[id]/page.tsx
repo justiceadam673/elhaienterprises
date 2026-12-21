@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SafeForm } from "@/components/admin/SafeForm";
 import { ConfirmButton, Field, Flash, PageHead } from "@/components/admin/ui";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -20,7 +21,7 @@ export default async function EditProject({ params, searchParams }: PageProps<"/
     <>
       <PageHead title={isNew ? "Add project" : p!.title} actions={<Link href="/admin/projects" className="a-btn">← All projects</Link>} />
       <Flash sp={sp} />
-      <form action={saveProject} className="a-form a-card">
+      <SafeForm key={String(sp.saved)} action={saveProject} className="a-form a-card">
         {p && <input type="hidden" name="id" value={p.id} />}
         <div className="a-fields">
           <Field label="Project title" wide>
@@ -77,7 +78,7 @@ export default async function EditProject({ params, searchParams }: PageProps<"/
           </label>
         </div>
         <button className="a-btn a-btn-primary">Save project</button>
-      </form>
+      </SafeForm>
       {p && (
         <form action={deleteProject} className="a-danger-zone">
           <input type="hidden" name="id" value={p.id} />

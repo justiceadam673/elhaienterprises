@@ -19,6 +19,7 @@ export default async function AdminSettings({ searchParams }: PageProps<"/admin/
     ["NEXT_PUBLIC_GA_ID", Boolean(process.env.NEXT_PUBLIC_GA_ID), "Google Analytics 4"],
     ["NEXT_PUBLIC_META_PIXEL_ID", Boolean(process.env.NEXT_PUBLIC_META_PIXEL_ID), "Meta (Facebook/Instagram) ads tracking"],
     ["GOOGLE_SITE_VERIFICATION", Boolean(process.env.GOOGLE_SITE_VERIFICATION), "Google Search Console ownership"],
+    ["CRON_SECRET", Boolean(process.env.CRON_SECRET), "Daily database backup to your private file storage"],
     ["SESSION_SECRET", Boolean(process.env.SESSION_SECRET), "Optional: otherwise a secret is generated and stored in the database"],
   ];
   const text = (key: keyof typeof s, label: string, hint?: string, wide?: boolean, placeholder?: string) => (
@@ -59,6 +60,7 @@ export default async function AdminSettings({ searchParams }: PageProps<"/admin/
             {text("bank_name", "Bank name")}
             {text("bank_account_name", "Account name", "Must be the company account")}
             {text("bank_account_number", "Account number")}
+            {text("stock_hold_days", "Days to hold stock for unpaid orders", "Then the items go back on sale. The order stays open. 0 = hold until cancelled")}
             {text("delivery_note", "Delivery note", "Shown in the cart, checkout and product pages", true)}
           </div>
         </section>

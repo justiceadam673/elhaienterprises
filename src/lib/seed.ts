@@ -432,6 +432,7 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   bank_name: "",
   bank_account_name: "",
   bank_account_number: "",
+  stock_hold_days: "3",
   delivery_note:
     "Delivery cost depends on your location and order size. Our team confirms it with you before dispatch.",
   facebook: "",

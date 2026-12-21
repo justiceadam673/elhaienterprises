@@ -100,6 +100,7 @@ export function SiteFooter({ settings, categories }: { settings: Settings; categ
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
           <Link href="/cookies">Cookies</Link>
+          <Link href="/newsletter/unsubscribe">Unsubscribe</Link>
           {socials.map(([k, label]) => (
             <a key={k} href={settings[k]} target="_blank" rel="noopener noreferrer me">
               {label}

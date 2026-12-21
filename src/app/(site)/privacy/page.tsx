@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LegalPage } from "@/components/LegalPage";
 import { getSettings } from "@/lib/data";
 
@@ -26,7 +27,7 @@ export default async function PrivacyPage() {
       <ul>
         <li>To respond to enquiries, prepare quotes, process and deliver orders and provide after-sales and warranty support (contract and steps prior to a contract).</li>
         <li>To review dealer and installer applications (legitimate interest).</li>
-        <li>To send product updates and offers if you subscribe. You can unsubscribe at any time (consent).</li>
+        <li>To send product updates and offers if you subscribe. You can <Link href="/newsletter/unsubscribe">unsubscribe</Link> at any time (consent).</li>
         <li>To improve our website and services (consent, for analytics cookies).</li>
         <li>To meet legal, tax and accounting obligations (legal obligation).</li>
       </ul>

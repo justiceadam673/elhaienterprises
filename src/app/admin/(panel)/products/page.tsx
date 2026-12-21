@@ -66,6 +66,7 @@ export default async function AdminProducts({ searchParams }: PageProps<"/admin/
                     <form action={quickUpdateProduct} className="a-inline">
                       <input type="hidden" name="id" value={p.id} />
                       <input name="price" defaultValue={p.priceKobo != null ? p.priceKobo / 100 : ""} placeholder="On request" inputMode="decimal" aria-label="Price in naira" />
+                      <input type="hidden" name="stock_status_was" value={p.stockStatus} />
                       <select name="stock_status" defaultValue={p.stockStatus} aria-label="Stock status">
                         {Object.entries(STOCK_LABELS).map(([v, l]) => (
                           <option key={v} value={v}>

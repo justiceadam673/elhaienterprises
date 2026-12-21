@@ -5,7 +5,11 @@ import { orderAccessToken, paystackVerify } from "@/lib/commerce";
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const reference = url.searchParams.get("reference") || url.searchParams.get("trxref") || "";
-  const order = await paystackVerify(reference).catch(() => null);
-  if (!order) redirect("/orders/track?payment=unknown");
-  redirect(`/orders/${order.ref}?t=${await orderAccessToken(order.ref)}${order.paymentStatus === "paid" ? "&paid=1" : "&payfail=1"}`);
+  const result = await paystackVerify(reference).catch((error) => {
+    console.error("[paystack] verify failed", error);
+    return null;
+  });
+  if (!result) redirect("/orders/track?payment=unknown");
+  const { order, success } = result;
+  redirect(`/orders/${order.ref}?t=${await orderAccessToken(order.ref)}${success ? "&paid=1" : "&payfail=1"}`);
 }
