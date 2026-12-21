@@ -12,6 +12,7 @@ import {
   passwordProblem,
   requireUser,
   setSession,
+  setupOpen,
   userCount,
   verifyPassword,
   verifyTotp,
@@ -80,6 +81,7 @@ export async function loginAction(_prev: { error?: string; needCode?: boolean } 
 
 export async function setupAction(_prev: { error?: string } | null, fd: FormData) {
   if ((await userCount()) > 0) redirect("/admin/login");
+  if (!setupOpen()) return { error: "First-time setup is closed on the live website." };
   const name = str(fd, "name", 120);
   const email = str(fd, "email", 160).toLowerCase();
   const password = String(fd.get("password") ?? "");
