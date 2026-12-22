@@ -19,7 +19,7 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/pro
     title: `${c.name} in Nigeria: Prices & Specs`,
     description: c.seoIntro || c.description,
     alternates: { canonical: `/products/category/${c.slug}` },
-    openGraph: { title: `${c.name} | Elhai Energy`, description: c.seoIntro || c.description, url: `/products/category/${c.slug}` },
+    openGraph: { title: `${c.name} | Elhai Enterprise`, description: c.seoIntro || c.description, url: `/products/category/${c.slug}` },
     robots: filtered ? { index: false, follow: true } : undefined,
   };
 }
@@ -31,7 +31,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
   const products = await getProducts({ category: c.slug });
   return (
     <>
-      <PageHero eyebrow="SHOP" title={c.name} intro={c.seoIntro || c.description} crumbs={[{ name: "Shop", href: "/products" }, { name: c.name }]} />
+      <PageHero title={c.name} intro={c.seoIntro || c.description} crumbs={[{ name: "Shop", href: "/products" }, { name: c.name }]} />
       <section className="section-tight">
         <div className="page-shell">
           <Catalog searchParams={await searchParams} category={c.slug} />

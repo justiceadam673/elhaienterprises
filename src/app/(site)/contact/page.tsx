@@ -17,7 +17,7 @@ export default async function ContactPage() {
   const mapQuery = address ? encodeURIComponent(`${address}, Nigeria`) : "";
   return (
     <>
-      <PageHero eyebrow="CONTACT" title="We're here to help." intro="Product questions, quotes, orders or after-sales support: reach the team the way that suits you." crumbs={[{ name: "Contact" }]} />
+      <PageHero title="We're here to help." intro="Product questions, quotes, orders or after-sales support: reach the team the way that suits you." crumbs={[{ name: "Contact" }]} />
       <section className="section-tight">
         <div className="page-shell contact-layout">
           <div className="contact-copy">
@@ -79,7 +79,7 @@ export default async function ContactPage() {
             )}
           </div>
           <div className="quote-card">
-            <EnquiryForm type="contact" whatsapp={s.whatsapp} brand={s.brand_name} title="SEND US A MESSAGE" submitLabel="Send message" />
+            <EnquiryForm type="contact" whatsapp={s.whatsapp} brand={s.brand_name} title="Send us a message" submitLabel="Send message" />
           </div>
         </div>
       </section>

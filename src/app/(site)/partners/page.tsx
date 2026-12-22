@@ -25,7 +25,6 @@ export default async function PartnersPage() {
   return (
     <>
       <PageHero
-        eyebrow="PARTNERS"
         title="Grow your solar business with us."
         intro="We work with installers, electrical dealers and regional distributors across Nigeria, with a particular focus on the North-East and North-Central regions."
         crumbs={[{ name: "Partners" }]}
@@ -34,7 +33,6 @@ export default async function PartnersPage() {
         <div className="page-shell contact-layout">
           <div className="contact-copy">
             <div className="section-heading">
-              <span className="eyebrow">WHAT PARTNERS GET</span>
               <h2>Everything you need to sell and install with confidence.</h2>
             </div>
             <ul className="benefit-list">
@@ -51,7 +49,6 @@ export default async function PartnersPage() {
               ))}
             </ul>
             <div className="section-heading">
-              <span className="eyebrow">WHO WE&apos;RE LOOKING FOR</span>
               <p>
                 Registered businesses or established traders, technically capable installers, and partners committed to
                 correct installation and honest after-sales support.
@@ -59,7 +56,7 @@ export default async function PartnersPage() {
             </div>
           </div>
           <div className="quote-card">
-            <EnquiryForm type="dealer" whatsapp={s.whatsapp} brand={s.brand_name} title="PARTNERSHIP APPLICATION" submitLabel="Apply now" />
+            <EnquiryForm type="dealer" whatsapp={s.whatsapp} brand={s.brand_name} title="Partnership application" submitLabel="Apply now" />
           </div>
         </div>
       </section>

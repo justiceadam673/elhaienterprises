@@ -191,6 +191,6 @@ export function verifyTotp(secret: string, code: string) {
   return [-1, 0, 1].some((d) => totpAt(secret, counter + d) === clean);
 }
 
-export function totpUri(secret: string, email: string, issuer = "Elhai Energy Admin") {
+export function totpUri(secret: string, email: string, issuer = "Elhai Enterprise Admin") {
   return `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(email)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&period=30&digits=6`;
 }

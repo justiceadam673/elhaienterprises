@@ -7,6 +7,7 @@ import { PageHero } from "@/components/PageHero";
 import { ProductCard } from "@/components/ProductCard";
 import { Reveal } from "@/components/Reveal";
 import { SOLUTIONS } from "@/lib/content";
+import { getSiteContent, solutionsFrom } from "@/lib/site-content";
 import { getProducts, getSettings } from "@/lib/data";
 
 export function generateStaticParams() {
@@ -15,7 +16,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: PageProps<"/solutions/[slug]">): Promise<Metadata> {
   const { slug } = await params;
-  const s = SOLUTIONS.find((x) => x.slug === slug);
+  const s = solutionsFrom(await getSiteContent()).find((x) => x.slug === slug);
   if (!s) return {};
   return {
     title: s.metaTitle,
@@ -27,14 +28,14 @@ export async function generateMetadata({ params }: PageProps<"/solutions/[slug]"
 
 export default async function SolutionPage({ params }: PageProps<"/solutions/[slug]">) {
   const { slug } = await params;
-  const s = SOLUTIONS.find((x) => x.slug === slug);
+  const s = solutionsFrom(await getSiteContent()).find((x) => x.slug === slug);
   if (!s) notFound();
   const [settings, products] = await Promise.all([getSettings(), getProducts({ application: s.segment })]);
   const picks = products.filter((p) => s.categories.includes(p.categorySlug)).slice(0, 4);
 
   return (
     <>
-      <PageHero eyebrow={s.title.toUpperCase()} title={s.hero} intro={s.intro} crumbs={[{ name: "Solutions", href: "/solutions" }, { name: s.title }]}>
+      <PageHero title={s.hero} intro={s.intro} crumbs={[{ name: "Solutions", href: "/solutions" }, { name: s.title }]}>
         <div className="page-hero-image" style={{ backgroundImage: `url("${s.image}")` }} role="img" aria-label={s.title} />
       </PageHero>
 
@@ -59,7 +60,6 @@ export default async function SolutionPage({ params }: PageProps<"/solutions/[sl
       <section className="section-tight">
         <div className="page-shell">
           <div className="section-heading">
-            <span className="eyebrow">TYPICAL SYSTEMS</span>
             <h2>A starting point for your project</h2>
             <p>Every site is different. Use these as a guide, then let us size yours properly.</p>
           </div>
@@ -92,7 +92,6 @@ export default async function SolutionPage({ params }: PageProps<"/solutions/[sl
         <section className="section-tight">
           <div className="page-shell">
             <div className="section-heading">
-              <span className="eyebrow">RECOMMENDED EQUIPMENT</span>
               <h2>Popular for {s.title.toLowerCase()}</h2>
             </div>
             <div className="shop-grid">
@@ -108,7 +107,6 @@ export default async function SolutionPage({ params }: PageProps<"/solutions/[sl
         <div className="page-shell contact-layout">
           <div className="contact-copy">
             <div className="section-heading">
-              <span className="eyebrow">HOW IT WORKS</span>
               <h2>From first message to switched on.</h2>
             </div>
             <ol className="numbered-steps">
@@ -122,7 +120,7 @@ export default async function SolutionPage({ params }: PageProps<"/solutions/[sl
               type={s.segment === "residential" ? "quote" : "consultation"}
               whatsapp={settings.whatsapp}
               brand={settings.brand_name}
-              title={s.segment === "residential" ? "REQUEST A QUOTE" : "BOOK A CONSULTATION"}
+              title={s.segment === "residential" ? "Request a quote" : "Book a consultation"}
               defaults={{ productInterest: `${s.title} system` }}
             />
           </div>

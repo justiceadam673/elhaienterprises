@@ -129,7 +129,7 @@ CREATE TABLE IF NOT EXISTS posts (
   body TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL DEFAULT 'Guides',
   cover_image TEXT NOT NULL DEFAULT '',
-  author TEXT NOT NULL DEFAULT 'Elhai Energy team',
+  author TEXT NOT NULL DEFAULT 'Elhai Enterprise team',
   published INTEGER NOT NULL DEFAULT 1,
   published_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()

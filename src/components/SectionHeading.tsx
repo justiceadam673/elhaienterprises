@@ -1,20 +1,10 @@
 import type { ReactNode } from "react";
+import { RiseText } from "./motion/RiseText";
 
-export function SectionHeading({
-  eyebrow,
-  title,
-  children,
-  as: Tag = "h2",
-}: {
-  eyebrow?: string;
-  title: ReactNode;
-  children?: ReactNode;
-  as?: "h1" | "h2";
-}) {
+export function SectionHeading({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="section-heading">
-      {eyebrow && <span className="eyebrow">{eyebrow}</span>}
-      <Tag>{title}</Tag>
+      <RiseText text={title} />
       {children && <p>{children}</p>}
     </div>
   );

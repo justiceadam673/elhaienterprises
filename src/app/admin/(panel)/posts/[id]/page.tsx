@@ -49,7 +49,7 @@ export default async function EditPost({ params, searchParams }: PageProps<"/adm
             </datalist>
           </Field>
           <Field label="Author">
-            <input name="author" defaultValue={p?.author ?? "Elhai Energy team"} />
+            <input name="author" defaultValue={p?.author ?? "Elhai Enterprise team"} />
           </Field>
           <Field label="Publish date" hint="Future dates are scheduled">
             <input type="datetime-local" name="published_at" defaultValue={publishedAt} />

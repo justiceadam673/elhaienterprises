@@ -22,7 +22,6 @@ export function SiteFooter({ settings, categories }: { settings: Settings; categ
     <footer className="site-footer">
       <div className="page-shell footer-cta">
         <div>
-          <span className="eyebrow eyebrow-light">STAY IN THE LOOP</span>
           <h2>Product launches, promotions and solar know-how.</h2>
         </div>
         <NewsletterForm />
@@ -91,6 +90,10 @@ export function SiteFooter({ settings, categories }: { settings: Settings; categ
           <Link href="/faq#delivery">Delivery</Link>
           <Link href="/faq#warranty">Warranty</Link>
         </div>
+      </div>
+      <div className="footer-word" aria-hidden="true">
+        <i />
+        <span>{settings.brand_name.split(" ")[0]}</span>
       </div>
       <div className="page-shell footer-bottom">
         <span>

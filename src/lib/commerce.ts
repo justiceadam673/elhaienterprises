@@ -84,7 +84,7 @@ export async function createEnquiry(input: EnquiryInput, attachment = "") {
     subject: `New ${label.toLowerCase()} from ${input.name}${input.state ? ` (${input.state})` : ""}`,
     html: mailLayout(
       `New ${label.toLowerCase()}`,
-      `${rowsTable(rows)}<p style="margin-top:18px"><a href="${absoluteUrl(`/admin/enquiries/${id}`)}" style="background:#2e694d;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open in admin</a></p>`,
+      `${rowsTable(rows)}<p style="margin-top:18px"><a href="${absoluteUrl(`/admin/enquiries/${id}`)}" style="background:#1b6b4a;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open in admin</a></p>`,
       settings.brand_name,
     ),
     replyTo: input.email || undefined,
@@ -305,7 +305,7 @@ export async function notifyOrderPlaced(order: OrderRecord) {
         ["Delivery", `${order.address}, ${order.city}, ${order.state}`],
         ["Payment", order.paymentMethod === "paystack" ? "Paystack (card / bank / USSD)" : "Bank transfer"],
         ["Notes", order.notes],
-      ])}<p style="margin-top:18px"><a href="${absoluteUrl(`/admin/orders/${order.id}`)}" style="background:#2e694d;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open order</a></p>`,
+      ])}<p style="margin-top:18px"><a href="${absoluteUrl(`/admin/orders/${order.id}`)}" style="background:#1b6b4a;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open order</a></p>`,
       settings.brand_name,
     ),
   });

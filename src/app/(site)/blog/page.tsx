@@ -19,7 +19,7 @@ export default async function BlogPage({ searchParams }: PageProps<"/blog">) {
   const categories = [...new Set(all.map((p) => p.category))];
   return (
     <>
-      <PageHero eyebrow="LEARN" title="Solar, explained simply." intro="Guides, product news and practical tips from our team." crumbs={[{ name: "Blog" }]} />
+      <PageHero title="Solar, explained simply." intro="Guides, product news and practical tips from our team." crumbs={[{ name: "Blog" }]} />
       <section className="section-tight">
         <div className="page-shell">
           <div className="chip-row">

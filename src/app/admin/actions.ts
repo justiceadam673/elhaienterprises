@@ -22,6 +22,7 @@ import { db } from "@/lib/db";
 import { slugify } from "@/lib/format";
 import { clientIp, rateLimit } from "@/lib/ratelimit";
 import { DEFAULT_SETTINGS } from "@/lib/seed";
+import { DEFAULT_CONTENT, getSiteContent, solutionsFrom, textToFaqs, textToPairs, type SiteContent } from "@/lib/site-content";
 import { deleteUpload, saveUpload } from "@/lib/uploads";
 
 type Row = Record<string, unknown>;
@@ -361,7 +362,7 @@ export async function savePost(_prev: FormState, fd: FormData): Promise<FormStat
     str(fd, "body", 60000),
     str(fd, "category", 60) || "Guides",
     cover,
-    str(fd, "author", 80) || "Elhai Energy team",
+    str(fd, "author", 80) || "Elhai Enterprise team",
     bool(fd, "published"),
     publishedAt.length === 16 ? publishedAt + ":00" : publishedAt,
   ];
@@ -529,6 +530,52 @@ export async function saveSettings(fd: FormData) {
   await logActivity(user, "settings.update", "");
   refreshSite();
   redirect("/admin/settings?saved=1");
+}
+
+/* ======================================================= website content */
+
+export async function saveContent(_prev: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const current = await getSiteContent();
+  const next: SiteContent = { ...current, solutions: {} };
+
+  for (const [key, value] of Object.entries(DEFAULT_CONTENT)) {
+    // An emptied field goes back to the original text, so a heading can never disappear by accident.
+    if (typeof value === "string") Object.assign(next, { [key]: str(fd, key, 300) || value });
+  }
+  next.audiences = lines(str(fd, "audiences", 1000)).slice(0, 20);
+  next.steps = textToPairs(str(fd, "steps", 3000)).slice(0, 6);
+  next.pillars = textToPairs(str(fd, "pillars", 3000)).slice(0, 8);
+  const faqText = str(fd, "faqs", 60000);
+  next.faqs = textToFaqs(faqText);
+  if (next.faqs.length !== lines(faqText).length) return { error: "Each FAQ needs a topic, a question and an answer on one line, separated by |" };
+
+  for (const s of solutionsFrom(current)) {
+    let image = str(fd, `${s.slug}.image`, 500);
+    const file = fd.get(`${s.slug}.file`);
+    if (file instanceof File && file.size > 0) {
+      try {
+        image = (await saveUpload(file, { area: "public", kind: "image", folder: "content" })).url;
+      } catch (e) {
+        return { error: (e as Error).message };
+      }
+    }
+    if (image && !/^(https:\/\/|\/)[^"'()\\\s]+$/.test(image)) return { error: `The photo link for “${s.title}” should start with https://` };
+    next.solutions[s.slug] = {
+      title: str(fd, `${s.slug}.title`, 80) || s.title,
+      short: str(fd, `${s.slug}.short`, 200) || s.short,
+      hero: str(fd, `${s.slug}.hero`, 160) || s.hero,
+      intro: str(fd, `${s.slug}.intro`, 1000) || s.intro,
+      image: image || s.image,
+    };
+  }
+
+  await db()
+    .prepare("INSERT INTO settings (key, value) VALUES ('_content', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    .run(JSON.stringify(next));
+  await logActivity(user, "content.update", "");
+  refreshSite();
+  redirect(`/admin/content?saved=${Date.now()}`);
 }
 
 /* ================================================================= users */

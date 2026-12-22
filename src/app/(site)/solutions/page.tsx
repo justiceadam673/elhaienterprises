@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowIcon } from "@/components/icons";
 import { PageHero } from "@/components/PageHero";
 import { Reveal } from "@/components/Reveal";
-import { SOLUTIONS } from "@/lib/content";
+import { getSiteContent, solutionsFrom } from "@/lib/site-content";
 
 export const metadata: Metadata = {
   title: "Solar Solutions for Homes, Businesses & Communities",
@@ -12,23 +12,22 @@ export const metadata: Metadata = {
   alternates: { canonical: "/solutions" },
 };
 
-export default function SolutionsPage() {
+export default async function SolutionsPage() {
+  const solutions = solutionsFrom(await getSiteContent());
   return (
     <>
       <PageHero
-        eyebrow="SOLUTIONS"
         title="One sun. Many ways forward."
         intro="We match equipment to how you actually use power, whether that's a family home, a busy business or a whole community."
         crumbs={[{ name: "Solutions" }]}
       />
       <section className="section-tight">
         <div className="page-shell solution-rows">
-          {SOLUTIONS.map((s, i) => (
+          {solutions.map((s, i) => (
             <Reveal key={s.slug}>
               <Link href={`/solutions/${s.slug}`} className={`solution-row${i % 2 ? " is-flipped" : ""}`}>
                 <div className="solution-row-media" style={{ backgroundImage: `url("${s.image}")` }} role="img" aria-label={s.title} />
                 <div className="solution-row-copy">
-                  <span className="eyebrow">0{i + 1}</span>
                   <h2>{s.title}</h2>
                   <p>{s.intro}</p>
                   <ul>

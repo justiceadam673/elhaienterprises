@@ -417,7 +417,7 @@ const PRODUCTS: SeedProduct[] = [
 ];
 
 export const DEFAULT_SETTINGS: Record<string, string> = {
-  brand_name: "Elhai Energy",
+  brand_name: "Elhai Enterprise",
   legal_name: "Elhai Enterprise",
   tagline: "Solar inverters, lithium batteries and complete energy-storage systems for Nigeria.",
   phone: "",

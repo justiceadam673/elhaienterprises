@@ -38,8 +38,19 @@ export function SiteHeader({
   const pathname = usePathname();
   const router = useRouter();
 
+  const [tucked, setTucked] = useState(false);
+
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 40);
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      setScrolled(y > 40);
+      // Slides away while reading down, comes back on the way up.
+      if (Math.abs(y - last) > 6) {
+        setTucked(y > last && y > 500);
+        last = y;
+      }
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -74,7 +85,9 @@ export function SiteHeader({
           </Link>
         </div>
       )}
-      <header className={`site-header${scrolled ? " is-scrolled" : ""}`}>
+      <header
+        className={`site-header${pathname === "/" ? " is-over-hero" : ""}${scrolled ? " is-scrolled" : ""}${menuOpen ? " is-menu" : ""}${tucked && !menuOpen && !searchOpen ? " is-tucked" : ""}`}
+      >
         <div className="nav-shell">
           <BrandMark name={brandName} />
           <nav id="primary-navigation" className={menuOpen ? "primary-nav is-open" : "primary-nav"} aria-label="Main navigation">

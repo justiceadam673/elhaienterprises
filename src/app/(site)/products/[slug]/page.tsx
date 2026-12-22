@@ -230,7 +230,6 @@ export default async function ProductPage({ params }: PageProps<"/products/[slug
           <div className="page-shell">
             <div className="products-intro">
               <div className="section-heading">
-                <span className="eyebrow">COMPLETE THE SYSTEM</span>
                 <h2>You may also need</h2>
               </div>
             </div>

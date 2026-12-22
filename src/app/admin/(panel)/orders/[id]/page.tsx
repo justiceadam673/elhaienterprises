@@ -22,7 +22,7 @@ export default async function AdminOrder({ params, searchParams }: PageProps<"/a
   const overpaid = o.amountPaidKobo - o.totalKobo;
   const wa = whatsappLink(
     o.phone,
-    `Hello ${o.customerName.split(" ")[0]}, this is Elhai Energy about your order ${o.ref} (${o.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}).`,
+    `Hello ${o.customerName.split(" ")[0]}, this is Elhai Enterprise about your order ${o.ref} (${o.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}).`,
   );
   return (
     <>

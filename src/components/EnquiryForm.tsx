@@ -21,7 +21,7 @@ interface Props {
 
 const PARTNER_TYPES = ["Solar installer / technician", "Electrical dealer", "Distributor / partner"] as const;
 
-export function EnquiryForm({ type, whatsapp = "", brand = "Elhai Energy", defaults = {}, title, submitLabel, compact }: Props) {
+export function EnquiryForm({ type, whatsapp = "", brand = "Elhai Enterprise", defaults = {}, title, submitLabel, compact }: Props) {
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [summary, setSummary] = useState("");

@@ -14,7 +14,7 @@ const KEEP_DAYS = 14;
  */
 export async function runBackup() {
   const tables: Record<string, unknown[]> = {
-    settings: await db().prepare("SELECT * FROM settings WHERE left(key, 1) <> '_' ORDER BY key").all(),
+    settings: await db().prepare("SELECT * FROM settings WHERE left(key, 1) <> '_' OR key = '_content' ORDER BY key").all(),
     users: await db().prepare("SELECT id, email, name, role, active, created_at FROM users ORDER BY id").all(),
   };
   for (const t of TABLES) tables[t] = await db().prepare(`SELECT * FROM ${t} ORDER BY id`).all();

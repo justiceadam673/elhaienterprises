@@ -20,6 +20,7 @@ export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
     { href: "/admin/enquiries", label: "Enquiries & leads", badge: Number(counts.enq) },
     { href: "/admin/products", label: "Products" },
     { href: "/admin/categories", label: "Categories" },
+    { href: "/admin/content", label: "Website content" },
     { href: "/admin/posts", label: "Blog & news" },
     { href: "/admin/projects", label: "Projects" },
     { href: "/admin/downloads", label: "Downloads" },
@@ -62,7 +63,7 @@ export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
           <label htmlFor="a-menu" className="a-burger" aria-label="Open menu">
             ☰
           </label>
-          <span>Elhai Energy admin</span>
+          <span>Elhai Enterprise admin</span>
           {!user.totpEnabled && (
             <Link href="/admin/account" className="a-top-warn">
               Turn on two-factor sign-in

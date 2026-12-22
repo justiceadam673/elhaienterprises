@@ -3,6 +3,8 @@ import { CartProvider } from "@/components/cart";
 import { CartToast } from "@/components/CartToast";
 import { ConsentAndAnalytics } from "@/components/ConsentAndAnalytics";
 import { JsonLd } from "@/components/JsonLd";
+import { PageTransition } from "@/components/motion/PageTransition";
+import { SiteEffects } from "@/components/motion/SiteEffects";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
@@ -29,11 +31,15 @@ export default async function SiteLayout({ children }: LayoutProps<"/">) {
         categories={categories.map((c) => ({ slug: c.slug, name: c.name, description: c.description }))}
       />
       <main id="main" className="site-main">
-        {children}
+        <PageTransition>{children}</PageTransition>
       </main>
       <SiteFooter settings={settings} categories={categories} />
       <WhatsAppFloat number={settings.whatsapp} brand={settings.brand_name} />
       <CartToast />
+      <SiteEffects />
+      <noscript>
+        <style>{".reveal,.rise-word>*,.explorer-item{opacity:1!important;transform:none!important}"}</style>
+      </noscript>
       <ConsentAndAnalytics />
       <JsonLd
         data={{
@@ -45,7 +51,7 @@ export default async function SiteLayout({ children }: LayoutProps<"/">) {
               name: settings.brand_name,
               legalName: settings.legal_name || undefined,
               url: SITE_URL,
-              logo: absoluteUrl("/icon.svg"),
+              logo: absoluteUrl("/brand/icon-512.png"),
               description: settings.tagline,
               telephone: settings.phone || undefined,
               email: settings.email || undefined,
