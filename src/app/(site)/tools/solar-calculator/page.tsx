@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { JsonLd } from "@/components/JsonLd";
 import { PageHero } from "@/components/PageHero";
 import { SolarCalculator } from "@/components/SolarCalculator";
-import { getProducts, getSettings } from "@/lib/data";
+import { getProducts, getSettings, toCalcProducts } from "@/lib/data";
 import { absoluteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -17,7 +17,6 @@ export default async function CalculatorPage() {
   return (
     <>
       <PageHero
-        eyebrow="FREE TOOL"
         title="Solar system calculator"
         intro="Add the appliances you want to power and how long you use them. We'll recommend an inverter, battery and solar array, and match them to products you can order today."
         crumbs={[{ name: "Solar calculator" }]}
@@ -27,20 +26,7 @@ export default async function CalculatorPage() {
           <SolarCalculator
             whatsapp={s.whatsapp}
             brand={s.brand_name}
-            products={products
-              .filter((p) => ["inverters", "lithium-batteries", "solar-panels"].includes(p.categorySlug))
-              .map((p) => ({
-                id: p.id,
-                slug: p.slug,
-                name: p.name,
-                category: p.categorySlug,
-                powerKw: p.powerKw,
-                capacityKwh: p.capacityKwh,
-                voltage: p.voltage,
-                type: p.productType,
-                priceKobo: p.showPrice ? p.priceKobo : null,
-                purchasable: p.showPrice && p.priceKobo != null && p.stockStatus !== "out_of_stock",
-              }))}
+            products={toCalcProducts(products)}
           />
         </div>
       </section>

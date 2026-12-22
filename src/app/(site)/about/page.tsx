@@ -8,7 +8,7 @@ import { getSettings } from "@/lib/data";
 export const metadata: Metadata = {
   title: "About Us: Solar Sales, Distribution & Market Development",
   description:
-    "Elhai Energy supplies solar inverters, lithium batteries, panels and energy-storage systems across Nigeria, and builds a network of trained dealers and installers.",
+    "Elhai Enterprise supplies solar inverters, lithium batteries, panels and energy-storage systems across Nigeria, and builds a network of trained dealers and installers.",
   alternates: { canonical: "/about" },
 };
 
@@ -24,7 +24,6 @@ export default async function AboutPage() {
   return (
     <>
       <PageHero
-        eyebrow="ABOUT US"
         title="Dependable energy, built on trust and local know-how."
         intro={`${s.brand_name} promotes and supplies solar inverters, lithium batteries, solar panels and complete energy-storage solutions for homes, businesses and institutions across Nigeria.`}
         crumbs={[{ name: "About" }]}
@@ -35,7 +34,6 @@ export default async function AboutPage() {
       <section className="section-tight">
         <div className="page-shell split">
           <div className="section-heading">
-            <span className="eyebrow">OUR STORY</span>
             <h2>From brand promotion to a national partner network.</h2>
           </div>
           <div className="prose">
@@ -61,7 +59,6 @@ export default async function AboutPage() {
       <section className="section-tight">
         <div className="page-shell">
           <div className="section-heading">
-            <span className="eyebrow">WHAT WE STAND FOR</span>
             <h2>How we work</h2>
           </div>
           <div className="pillar-grid">
@@ -83,7 +80,6 @@ export default async function AboutPage() {
       <section className="calc-band">
         <div className="page-shell calc-band-inner">
           <div>
-            <span className="eyebrow eyebrow-light">WORK WITH US</span>
             <h2>Whether you&apos;re buying one battery or supplying a region.</h2>
           </div>
           <div className="hero-actions">

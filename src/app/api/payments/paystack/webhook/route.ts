@@ -10,7 +10,9 @@ export async function POST(request: Request) {
     const event = JSON.parse(raw) as { event: string; data?: { reference?: string } };
     if (event.event === "charge.success" && event.data?.reference) await paystackVerify(event.data.reference);
   } catch (error) {
+    // An error status makes Paystack send the notification again later, so the payment is not lost.
     console.error("[paystack] webhook error", error);
+    return new Response("error", { status: 500 });
   }
   return new Response("ok");
 }

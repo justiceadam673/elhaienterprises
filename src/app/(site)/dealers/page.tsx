@@ -22,7 +22,6 @@ export default async function DealersPage({ searchParams }: PageProps<"/dealers"
   return (
     <>
       <PageHero
-        eyebrow="DEALER LOCATOR"
         title="Find a dealer or installer near you."
         intro="Our authorised partners can supply, install and support your system locally."
         crumbs={[{ name: "Find a dealer" }]}

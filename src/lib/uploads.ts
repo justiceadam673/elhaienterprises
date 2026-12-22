@@ -2,11 +2,15 @@ import "server-only";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { del, put } from "@vercel/blob";
+import { del, get, put } from "@vercel/blob";
 import { UPLOAD_DIR } from "./db";
 
-/** On Vercel the disk is read-only, so files go to Vercel Blob when BLOB_READ_WRITE_TOKEN is set. */
-export const blobEnabled = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+/**
+ * On Vercel the disk is read-only, so files go to Vercel Blob. A connected store provides either
+ * BLOB_READ_WRITE_TOKEN, or BLOB_STORE_ID, which the Blob SDK uses with Vercel's own sign-in token.
+ */
+export const blobEnabled = () =>
+  Boolean(process.env.BLOB_READ_WRITE_TOKEN || (process.env.VERCEL && process.env.BLOB_STORE_ID));
 
 /** Vercel limits a request body to about 4.5 MB, so uploads are capped a little below that there. */
 const PLATFORM_MAX = process.env.VERCEL ? 4 * 1024 * 1024 : Infinity;
@@ -84,24 +88,40 @@ export async function saveUpload(
   const name = `${base}-${crypto.randomBytes(5).toString("hex")}${ext}`;
   const folder = (opts.folder || "").replace(/[^a-z0-9-]/g, "");
   if (blobEnabled()) {
-    // Private files get an unguessable random name; only staff see the link.
-    const blob = await put(`${opts.area}/${folder ? folder + "/" : ""}${name}`, buf, {
-      access: "public",
-      addRandomSuffix: true,
+    // The store is private: files are only reachable through /media (public area) or the admin (private area).
+    const rel = [folder, name].filter(Boolean).join("/");
+    await put(`${opts.area}/${rel}`, buf, {
+      access: "private",
       contentType: MIME[ext] || "application/octet-stream",
     });
-    return { path: blob.url, url: blob.url, size: buf.length };
+    return stored(opts.area, rel, buf.length);
   }
   if (process.env.VERCEL) throw new Error("File uploads need Vercel Blob. Connect a Blob store to this project in Vercel.");
   const dir = path.join(UPLOAD_DIR, opts.area, folder);
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, name), buf);
   const rel = [folder, name].filter(Boolean).join("/");
-  return {
-    path: rel,
-    url: opts.area === "public" ? `/media/${rel}` : `private:${rel}`,
-    size: buf.length,
-  };
+  return stored(opts.area, rel, buf.length);
+}
+
+function stored(area: "public" | "private", rel: string, size: number) {
+  return { path: rel, url: area === "public" ? `/media/${rel}` : `private:${rel}`, size };
+}
+
+/** Reads a stored upload from Vercel Blob or local disk. Returns null when it does not exist. */
+export async function readUpload(area: "public" | "private", rel: string): Promise<BodyInit | null> {
+  const full = resolveUpload(area, rel);
+  if (!full) return null;
+  if (blobEnabled()) {
+    const key = path.relative(UPLOAD_DIR, full).split(path.sep).join("/");
+    const found = await get(key, { access: "private" });
+    return found?.stream ?? null;
+  }
+  try {
+    return new Uint8Array(await fs.readFile(full));
+  } catch {
+    return null;
+  }
 }
 
 /** Resolves a stored relative path safely inside an upload area (no ../ escapes). */
@@ -114,16 +134,14 @@ export function resolveUpload(area: "public" | "private", rel: string) {
 
 /** Deletes a stored upload, whether it is in Vercel Blob or on local disk. */
 export async function deleteUpload(stored: string) {
-  if (!stored) return;
+  if (!stored || /^https?:\/\//.test(stored)) return;
   try {
-    if (/^https:\/\/.+\.blob\.vercel-storage\.com\//.test(stored)) {
-      if (blobEnabled()) await del(stored);
-      return;
-    }
-    const rel = stored.startsWith("/media/") ? stored.slice(7) : stored.replace(/^private:/, "");
     const area = stored.startsWith("/media/") ? "public" : "private";
+    const rel = stored.replace(/^(\/media\/|private:)/, "");
     const full = resolveUpload(area, rel);
-    if (full) await fs.unlink(full);
+    if (!full) return;
+    if (blobEnabled()) await del(`${area}/${rel}`);
+    else await fs.unlink(full);
   } catch {
     /* already gone */
   }

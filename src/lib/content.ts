@@ -1,3 +1,4 @@
+/** Starting text for the solution and FAQ pages. What the admin saves under "Website content" replaces it: read it with getSiteContent(). */
 export interface Solution {
   slug: string;
   segment: "residential" | "commercial" | "mini-grid";

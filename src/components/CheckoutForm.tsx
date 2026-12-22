@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { formatNaira } from "@/lib/format";
 import { CUSTOMER_TYPES, NIGERIAN_STATES } from "@/lib/nigeria";
-import { useCart } from "./cart";
+import { CartNotices, useCart, useFreshCart } from "./cart";
 import { trackEvent } from "./ConsentAndAnalytics";
 import { ArrowIcon, ShieldIcon } from "./icons";
 
 export function CheckoutForm({ paystack, deliveryNote, hasBank }: { paystack: boolean; deliveryNote: string; hasBank: boolean }) {
   const { lines, ready, subtotalKobo, clear } = useCart();
+  const { notices, refresh } = useFreshCart();
   const router = useRouter();
   const [method, setMethod] = useState<"bank_transfer" | "paystack">(paystack ? "paystack" : "bank_transfer");
   const [status, setStatus] = useState<"idle" | "sending">("idle");
@@ -21,6 +22,7 @@ export function CheckoutForm({ paystack, deliveryNote, hasBank }: { paystack: bo
   if (!lines.length) {
     return (
       <div className="empty-state">
+        <CartNotices notices={notices} />
         <h2>Your cart is empty.</h2>
         <Link href="/products" className="button button-primary">
           Shop products <ArrowIcon />
@@ -44,6 +46,7 @@ export function CheckoutForm({ paystack, deliveryNote, hasBank }: { paystack: bo
       notes: fd.get("notes") || "",
       installation: fd.get("installation") === "on",
       paymentMethod: method,
+      expectedTotalKobo: subtotalKobo,
       website: fd.get("website") || "",
     };
     setStatus("sending");
@@ -55,6 +58,7 @@ export function CheckoutForm({ paystack, deliveryNote, hasBank }: { paystack: bo
       if (!res.ok) {
         setError(json.error || "We couldn't place your order. Please try again.");
         setFields(json.fields || {});
+        if (res.status === 409) await refresh();
         setStatus("idle");
         return;
       }
@@ -199,6 +203,7 @@ export function CheckoutForm({ paystack, deliveryNote, hasBank }: { paystack: bo
             <dd>{formatNaira(subtotalKobo)}</dd>
           </div>
         </dl>
+        <CartNotices notices={notices} />
         {error && (
           <p className="form-error" role="alert">
             {error}

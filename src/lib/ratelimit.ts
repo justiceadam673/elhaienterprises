@@ -1,18 +1,22 @@
 import "server-only";
+import { db } from "./db";
 
-const buckets = new Map<string, { count: number; reset: number }>();
-
-/** Simple in-memory fixed-window rate limiter (per server process). */
-export function rateLimit(key: string, limit: number, windowMs: number): boolean {
-  const now = Date.now();
-  const b = buckets.get(key);
-  if (!b || b.reset < now) {
-    buckets.set(key, { count: 1, reset: now + windowMs });
-    if (buckets.size > 5000) for (const [k, v] of buckets) if (v.reset < now) buckets.delete(k);
-    return true;
-  }
-  b.count++;
-  return b.count <= limit;
+/**
+ * Fixed-window rate limiter. Counts are kept in the database, so the limit is the same on every server
+ * and survives restarts. Returns false once `limit` is passed.
+ */
+export async function rateLimit(key: string, limit: number, windowMs: number): Promise<boolean> {
+  const row = await db()
+    .prepare(
+      `INSERT INTO rate_limits (key, count, reset_at) VALUES (?, 1, now() + (?::int * interval '1 second'))
+       ON CONFLICT (key) DO UPDATE SET
+         count = CASE WHEN rate_limits.reset_at < now() THEN 1 ELSE rate_limits.count + 1 END,
+         reset_at = CASE WHEN rate_limits.reset_at < now() THEN excluded.reset_at ELSE rate_limits.reset_at END
+       RETURNING count`,
+    )
+    .get(key, Math.ceil(windowMs / 1000));
+  if (Math.random() < 0.02) await db().prepare("DELETE FROM rate_limits WHERE reset_at < now()").run();
+  return Number(row?.count) <= limit;
 }
 
 export function clientIp(headers: Headers): string {

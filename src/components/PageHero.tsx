@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Breadcrumbs } from "./Breadcrumbs";
+import { RiseText } from "./motion/RiseText";
 
 export function PageHero({
   eyebrow,
@@ -7,23 +8,26 @@ export function PageHero({
   intro,
   crumbs,
   children,
-  tone = "light",
 }: {
+  /** Only for facts the title does not give, such as a project's location or an order's status. */
   eyebrow?: string;
-  title: ReactNode;
+  title: string;
   intro?: ReactNode;
   crumbs?: { name: string; href?: string }[];
   children?: ReactNode;
-  tone?: "light" | "dark";
 }) {
   return (
-    <section className={`page-hero page-hero-${tone}`}>
+    <section className="page-hero">
+      <div className="page-hero-scene" aria-hidden="true">
+        <i className="page-hero-sun" />
+        <i className="page-hero-field" />
+      </div>
       <div className="page-shell">
         {crumbs && <Breadcrumbs items={crumbs} />}
         <div className="page-hero-grid">
           <div>
-            {eyebrow && <span className="eyebrow">{eyebrow}</span>}
-            <h1>{title}</h1>
+            {eyebrow && <span className="page-hero-tag">{eyebrow}</span>}
+            <RiseText as="h1" text={title} />
             {intro && <p className="page-hero-intro">{intro}</p>}
           </div>
           {children && <div className="page-hero-aside">{children}</div>}

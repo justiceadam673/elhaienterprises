@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import crypto from "node:crypto";
 import { connection } from "next/server";
 import { ArrowIcon, CheckIcon, WhatsAppIcon } from "@/components/icons";
 import { PageHero } from "@/components/PageHero";
+import { PayOnline } from "@/components/PayOnline";
 import { TrackOrderForm } from "@/components/TrackOrderForm";
-import { getOrder, ORDER_STATUSES, orderAccessToken } from "@/lib/commerce";
+import { getOrder, ORDER_STATUSES, paystackEnabled, validOrderToken } from "@/lib/commerce";
 import { getSettings } from "@/lib/data";
 import { formatDate, formatNaira } from "@/lib/format";
 import { whatsappLink } from "@/lib/site";
@@ -14,10 +14,6 @@ export const metadata: Metadata = { title: "Your order", robots: { index: false,
 
 const FLOW = ["pending_payment", "paid", "processing", "shipped", "delivered"] as const;
 
-function safeEqual(a: string, b: string) {
-  return a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
-}
-
 export default async function OrderPage({ params, searchParams }: PageProps<"/orders/[ref]">) {
   await connection();
   const { ref } = await params;
@@ -25,7 +21,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   const token = typeof sp.t === "string" ? sp.t : "";
   const order = await getOrder({ ref: ref.toUpperCase() });
 
-  if (!order || !token || !safeEqual(token, await orderAccessToken(order.ref))) {
+  if (!order || !token || !(await validOrderToken(order.ref, token))) {
     return (
       <>
         <PageHero title="View your order" intro="For your privacy, confirm the phone number used for this order." crumbs={[{ name: "Order" }]} />
@@ -43,6 +39,9 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   const settings = await getSettings();
   const isNew = sp.new === "1";
   const paid = order.paymentStatus === "paid";
+  const partPaid = order.paymentStatus === "part_paid";
+  const canPay = !paid && order.balanceKobo > 0 && order.status !== "cancelled";
+  const payOnline = canPay && paystackEnabled() && Boolean(order.email);
   const stepIndex = order.status === "ready" ? 2 : FLOW.indexOf(order.status as (typeof FLOW)[number]);
 
   return (
@@ -67,7 +66,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
             )}
             {sp.payfail === "1" && !paid && (
               <div className="notice notice-warn">
-                Your payment wasn&apos;t completed. You can pay by bank transfer below, or contact us and we&apos;ll help.
+                Your payment wasn&apos;t completed. You can {payOnline ? "try again or " : ""}pay by bank transfer below, or contact us and we&apos;ll help.
               </div>
             )}
 
@@ -84,7 +83,20 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
               </ol>
             )}
 
-            {!paid && order.paymentMethod === "bank_transfer" && order.status !== "cancelled" && (
+            {partPaid && canPay && (
+              <div className="notice notice-warn">
+                We&apos;ve received {formatNaira(order.amountPaidKobo)}. There is {formatNaira(order.balanceKobo)} left to pay.
+              </div>
+            )}
+
+            {payOnline && (
+              <div className="bank-box">
+                <h2>{partPaid ? "Pay the balance online" : "Pay online"}</h2>
+                <PayOnline orderRef={order.ref} token={token} amount={formatNaira(order.balanceKobo)} />
+              </div>
+            )}
+
+            {canPay && (
               <div className="bank-box">
                 <h2>Pay by bank transfer</h2>
                 {settings.bank_account_number ? (
@@ -103,7 +115,10 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
                     </div>
                     <div>
                       <dt>Amount</dt>
-                      <dd>{formatNaira(order.totalKobo)} + delivery (we&apos;ll confirm)</dd>
+                      <dd>
+                        {formatNaira(order.balanceKobo)}
+                        {order.deliveryKobo == null && <> + delivery (we&apos;ll confirm)</>}
+                      </dd>
                     </div>
                     <div>
                       <dt>Reference</dt>
@@ -158,8 +173,20 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
               </div>
               <div>
                 <dt>Payment</dt>
-                <dd>{paid ? "Paid" : "Not yet paid"}</dd>
+                <dd>{paid ? "Paid" : partPaid ? "Part paid" : "Not yet paid"}</dd>
               </div>
+              {partPaid && (
+                <>
+                  <div>
+                    <dt>Received</dt>
+                    <dd>{formatNaira(order.amountPaidKobo)}</dd>
+                  </div>
+                  <div className="order-total">
+                    <dt>Balance due</dt>
+                    <dd>{formatNaira(order.balanceKobo)}</dd>
+                  </div>
+                </>
+              )}
             </dl>
             <p className="summary-note">
               Delivering to {order.address}, {order.city}, {order.state}

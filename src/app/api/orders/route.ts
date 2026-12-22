@@ -1,10 +1,10 @@
-import { createOrder, getOrder, notifyOrderPlaced, orderAccessToken, OrderError, paystackEnabled, paystackInitialize } from "@/lib/commerce";
+import { createOrder, getOrder, notifyOrderPlaced, orderAccessToken, OrderError, paystackEnabled, paystackInitialize, PriceChangedError } from "@/lib/commerce";
 import { clientIp, rateLimit } from "@/lib/ratelimit";
 import { firstError, fieldErrors, orderSchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
   const ip = clientIp(request.headers);
-  if (!rateLimit(`order:${ip}`, 6, 10 * 60_000)) {
+  if (!(await rateLimit(`order:${ip}`, 6, 10 * 60_000))) {
     return Response.json({ error: "Too many orders from this connection. Please wait a few minutes." }, { status: 429 });
   }
   const body = await request.json().catch(() => null);
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     }
     return Response.json({ ok: true, ref: order.ref, total: order.totalKobo, redirect });
   } catch (error) {
-    if (error instanceof OrderError) return Response.json({ error: error.message }, { status: 409 });
+    if (error instanceof OrderError) return Response.json({ error: error.message, code: error instanceof PriceChangedError ? "price_changed" : "unavailable" }, { status: 409 });
     console.error("[orders] create failed", error);
     return Response.json({ error: "We couldn't place your order. Please try again or contact us." }, { status: 500 });
   }

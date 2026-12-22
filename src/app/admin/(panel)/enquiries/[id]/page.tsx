@@ -66,7 +66,7 @@ export default async function AdminEnquiry({ params, searchParams }: PageProps<"
           <div className="a-inline">
             {e.phone && (
               <>
-                <a className="a-btn a-btn-primary" href={whatsappLink(e.phone, `Hello ${e.name.split(" ")[0]}, this is Elhai Energy following up on your ${ENQUIRY_TYPES[e.type]?.toLowerCase()}.`)} target="_blank" rel="noopener noreferrer">
+                <a className="a-btn a-btn-primary" href={whatsappLink(e.phone, `Hello ${e.name.split(" ")[0]}, this is Elhai Enterprise following up on your ${ENQUIRY_TYPES[e.type]?.toLowerCase()}.`)} target="_blank" rel="noopener noreferrer">
                   Reply on WhatsApp
                 </a>
                 <a className="a-btn" href={telLink(e.phone)}>
@@ -75,7 +75,7 @@ export default async function AdminEnquiry({ params, searchParams }: PageProps<"
               </>
             )}
             {e.email && (
-              <a className="a-btn" href={`mailto:${e.email}?subject=${encodeURIComponent("Your enquiry with Elhai Energy")}`}>
+              <a className="a-btn" href={`mailto:${e.email}?subject=${encodeURIComponent("Your enquiry with Elhai Enterprise")}`}>
                 Email
               </a>
             )}

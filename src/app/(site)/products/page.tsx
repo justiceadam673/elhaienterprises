@@ -18,7 +18,6 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
   return (
     <>
       <PageHero
-        eyebrow="SHOP"
         title="Solar products for every kind of builder."
         intro="Inverters, lithium batteries, panels and complete systems with clear specifications and transparent pricing. Can't find it? Request a quote and we'll source it."
         crumbs={[{ name: "Shop" }]}

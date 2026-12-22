@@ -22,7 +22,6 @@ export function SiteFooter({ settings, categories }: { settings: Settings; categ
     <footer className="site-footer">
       <div className="page-shell footer-cta">
         <div>
-          <span className="eyebrow eyebrow-light">STAY IN THE LOOP</span>
           <h2>Product launches, promotions and solar know-how.</h2>
         </div>
         <NewsletterForm />
@@ -92,6 +91,10 @@ export function SiteFooter({ settings, categories }: { settings: Settings; categ
           <Link href="/faq#warranty">Warranty</Link>
         </div>
       </div>
+      <div className="footer-word" aria-hidden="true">
+        <i />
+        <span>{settings.brand_name.split(" ")[0]}</span>
+      </div>
       <div className="page-shell footer-bottom">
         <span>
           © {year} {settings.legal_name || settings.brand_name}. All rights reserved.
@@ -100,6 +103,7 @@ export function SiteFooter({ settings, categories }: { settings: Settings; categ
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
           <Link href="/cookies">Cookies</Link>
+          <Link href="/newsletter/unsubscribe">Unsubscribe</Link>
           {socials.map(([k, label]) => (
             <a key={k} href={settings[k]} target="_blank" rel="noopener noreferrer me">
               {label}

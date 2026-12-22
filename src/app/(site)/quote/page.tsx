@@ -19,7 +19,6 @@ export default async function QuotePage({ searchParams }: PageProps<"/quote">) {
   return (
     <>
       <PageHero
-        eyebrow="REQUEST A QUOTE"
         title="Tell us what you're powering."
         intro="Share your requirements and our sales engineers will recommend the right equipment and send a quote, usually within one working day."
         crumbs={[{ name: "Request a quote" }]}
@@ -59,7 +58,7 @@ export default async function QuotePage({ searchParams }: PageProps<"/quote">) {
             )}
           </div>
           <div className="quote-card">
-            <EnquiryForm type="quote" whatsapp={s.whatsapp} brand={s.brand_name} title="REQUEST A QUOTE" submitLabel="Get my quote" defaults={{ productInterest: product, message }} />
+            <EnquiryForm type="quote" whatsapp={s.whatsapp} brand={s.brand_name} title="Request a quote" submitLabel="Get my quote" defaults={{ productInterest: product, message }} />
           </div>
         </div>
       </section>

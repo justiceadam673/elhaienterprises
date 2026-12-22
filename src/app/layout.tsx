@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/bricolage-grotesque";
-import "@fontsource-variable/manrope";
+import "@fontsource-variable/archivo/wdth.css";
 import "./globals.css";
 import "../styles/site.css";
+import "../styles/motion.css";
 import { SITE_URL } from "@/lib/site";
 
 const DESCRIPTION =
@@ -11,11 +11,11 @@ const DESCRIPTION =
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Elhai Energy | Solar Inverters, Lithium Batteries & Solar Panels in Nigeria",
-    template: "%s | Elhai Energy",
+    default: "Elhai Enterprise | Solar Inverters, Lithium Batteries & Solar Panels in Nigeria",
+    template: "%s | Elhai Enterprise",
   },
   description: DESCRIPTION,
-  applicationName: "Elhai Energy",
+  applicationName: "Elhai Enterprise",
   keywords: [
     "solar inverter Nigeria",
     "lithium battery Nigeria",
@@ -33,12 +33,12 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_NG",
-    siteName: "Elhai Energy",
+    siteName: "Elhai Enterprise",
     url: "/",
-    title: "Elhai Energy | Solar & Energy Storage for Nigeria",
+    title: "Elhai Enterprise | Solar & Energy Storage for Nigeria",
     description: DESCRIPTION,
   },
-  twitter: { card: "summary_large_image", title: "Elhai Energy | Solar & Energy Storage for Nigeria", description: DESCRIPTION },
+  twitter: { card: "summary_large_image", title: "Elhai Enterprise | Solar & Energy Storage for Nigeria", description: DESCRIPTION },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large" } },
   verification: { google: process.env.GOOGLE_SITE_VERIFICATION || undefined },
   formatDetection: { telephone: true },
@@ -46,7 +46,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#173c2c",
+  themeColor: "#06120d",
   width: "device-width",
   initialScale: 1,
 };

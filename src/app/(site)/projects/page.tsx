@@ -15,7 +15,7 @@ export default async function ProjectsPage() {
   const projects = await getProjects();
   return (
     <>
-      <PageHero eyebrow="PROJECTS" title="Real systems, real results." intro="A look at installations completed with our equipment and partners." crumbs={[{ name: "Projects" }]} />
+      <PageHero title="Real systems, real results." intro="A look at installations completed with our equipment and partners." crumbs={[{ name: "Projects" }]} />
       <section className="section-tight">
         <div className="page-shell">
           {projects.length ? (

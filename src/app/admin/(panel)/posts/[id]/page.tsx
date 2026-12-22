@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SafeForm } from "@/components/admin/SafeForm";
 import { ConfirmButton, Field, Flash, PageHead } from "@/components/admin/ui";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -23,7 +24,7 @@ export default async function EditPost({ params, searchParams }: PageProps<"/adm
         actions={<Link href="/admin/posts" className="a-btn">← All posts</Link>}
       />
       <Flash sp={sp} />
-      <form action={savePost} className="a-form a-card">
+      <SafeForm key={String(sp.saved)} action={savePost} className="a-form a-card">
         {p && <input type="hidden" name="id" value={p.id} />}
         <div className="a-fields">
           <Field label="Title" wide>
@@ -48,7 +49,7 @@ export default async function EditPost({ params, searchParams }: PageProps<"/adm
             </datalist>
           </Field>
           <Field label="Author">
-            <input name="author" defaultValue={p?.author ?? "Elhai Energy team"} />
+            <input name="author" defaultValue={p?.author ?? "Elhai Enterprise team"} />
           </Field>
           <Field label="Publish date" hint="Future dates are scheduled">
             <input type="datetime-local" name="published_at" defaultValue={publishedAt} />
@@ -67,7 +68,7 @@ export default async function EditPost({ params, searchParams }: PageProps<"/adm
           </label>
         </div>
         <button className="a-btn a-btn-primary">Save post</button>
-      </form>
+      </SafeForm>
       {p && (
         <form action={deletePost} className="a-danger-zone">
           <input type="hidden" name="id" value={p.id} />

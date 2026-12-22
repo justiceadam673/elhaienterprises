@@ -134,6 +134,12 @@ export async function userCount(): Promise<number> {
   return Number(((await db().prepare("SELECT COUNT(*) n FROM users").get()) as { n: number }).n);
 }
 
+/**
+ * On the public Vercel site, first-time setup is closed so a stranger cannot claim the dashboard.
+ * Create the first admin on a preview deployment (which needs a Vercel sign-in), or with ADMIN_EMAIL / ADMIN_PASSWORD.
+ */
+export const setupOpen = () => process.env.VERCEL_ENV !== "production";
+
 /** Creates the first admin from ADMIN_EMAIL / ADMIN_PASSWORD env vars if there are no users yet. */
 export async function ensureEnvAdmin() {
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
@@ -185,6 +191,6 @@ export function verifyTotp(secret: string, code: string) {
   return [-1, 0, 1].some((d) => totpAt(secret, counter + d) === clean);
 }
 
-export function totpUri(secret: string, email: string, issuer = "Elhai Energy Admin") {
+export function totpUri(secret: string, email: string, issuer = "Elhai Enterprise Admin") {
   return `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(email)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&period=30&digits=6`;
 }

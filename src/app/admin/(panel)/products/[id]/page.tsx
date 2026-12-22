@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SafeForm } from "@/components/admin/SafeForm";
 import { ConfirmButton, Field, Flash, PageHead } from "@/components/admin/ui";
 import { requireUser } from "@/lib/auth";
 import { getCategories, getProductById } from "@/lib/data";
@@ -31,8 +32,10 @@ export default async function EditProduct({ params, searchParams }: PageProps<"/
           &quot;Sample data&quot; below.
         </div>
       )}
-      <form action={saveProduct} className="a-form">
+      <SafeForm key={String(sp.saved)} action={saveProduct} className="a-form">
         {p && <input type="hidden" name="id" value={p.id} />}
+        {p && <input type="hidden" name="stock_qty_was" value={p.stockQty ?? ""} />}
+        {p && <input type="hidden" name="stock_status_was" value={p.stockStatus} />}
         <section className="a-card">
           <h2>Basics</h2>
           <div className="a-fields">
@@ -150,7 +153,7 @@ export default async function EditProduct({ params, searchParams }: PageProps<"/
             </div>
           )}
           <div className="a-fields">
-            <Field label="Upload photos" hint="JPG, PNG or WebP. The first photo is the main image" wide>
+            <Field label="Upload photos" hint="JPG, PNG or WebP. Large photos are made smaller for you. The first photo is the main image" wide>
               <input type="file" name="image_files" accept="image/jpeg,image/png,image/webp,image/avif" multiple />
             </Field>
             <Field label="Or add image links" hint="https:// links, one per line" wide>
@@ -159,7 +162,7 @@ export default async function EditProduct({ params, searchParams }: PageProps<"/
             <Field label="Datasheet link">
               <input name="datasheet_url" defaultValue={p?.datasheetUrl} />
             </Field>
-            <Field label="Or upload datasheet (PDF)">
+            <Field label="Or upload datasheet (PDF)" hint="Up to 4 MB">
               <input type="file" name="datasheet_file" accept=".pdf" />
             </Field>
           </div>
@@ -189,7 +192,7 @@ export default async function EditProduct({ params, searchParams }: PageProps<"/
         <div className="a-sticky-actions">
           <button className="a-btn a-btn-primary">Save product</button>
         </div>
-      </form>
+      </SafeForm>
       {p && user.role === "admin" && (
         <form action={deleteProduct} className="a-danger-zone">
           <input type="hidden" name="id" value={p.id} />

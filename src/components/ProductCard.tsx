@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ViewTransition } from "react";
 import type { Product } from "@/lib/data";
 import { formatNaira, STOCK_LABELS } from "@/lib/format";
 import { AddToCart } from "./AddToCart";
@@ -51,12 +52,17 @@ export function StockBadge({ status }: { status: Product["stockStatus"] }) {
   return <span className={`stock-badge stock-${status}`}>{STOCK_LABELS[status]}</span>;
 }
 
-export function ProductCard({ product }: { product: Product }) {
+/** `morph` makes the picture grow into the product page. Use it once per product on a page. */
+export function ProductCard({ product, morph = true }: { product: Product; morph?: boolean }) {
   const purchasable = product.showPrice && product.priceKobo != null && product.stockStatus !== "out_of_stock";
   return (
     <article className="shop-card">
       <Link href={`/products/${product.slug}`} className="shop-card-media" tabIndex={-1} aria-hidden="true">
-        <ProductImage product={product} />
+        <ViewTransition name={morph ? `product-${product.id}` : undefined} share="morph" default="none">
+          <div className="shop-card-picture">
+            <ProductImage product={product} />
+          </div>
+        </ViewTransition>
         <StockBadge status={product.stockStatus} />
       </Link>
       <div className="shop-card-body">

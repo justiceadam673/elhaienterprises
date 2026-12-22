@@ -27,7 +27,6 @@ export default async function ResourcesPage() {
   return (
     <>
       <PageHero
-        eyebrow="RESOURCES"
         title="Technical documents and guides."
         intro="Datasheets, manuals and warranty documents for installers and customers, plus practical solar guides."
         crumbs={[{ name: "Resources" }]}

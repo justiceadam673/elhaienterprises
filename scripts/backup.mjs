@@ -12,7 +12,7 @@ if (!url) {
 }
 const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
 const sql = postgres(url, { prepare: false, ssl: local ? false : "require", max: 1 });
-const tables = ["settings", "categories", "products", "orders", "order_items", "enquiries", "posts", "projects", "downloads", "dealers", "newsletter", "users", "activity"];
+const tables = ["settings", "categories", "products", "orders", "order_items", "payments", "enquiries", "posts", "projects", "downloads", "dealers", "newsletter", "users", "activity"];
 const out = { exportedAt: new Date().toISOString(), tables: {} };
 for (const t of tables) out.tables[t] = await sql.unsafe(`SELECT * FROM ${t} ORDER BY 1`);
 await sql.end();

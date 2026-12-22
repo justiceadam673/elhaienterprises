@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowIcon } from "@/components/icons";
 import { JsonLd } from "@/components/JsonLd";
 import { PageHero } from "@/components/PageHero";
-import { FAQS } from "@/lib/content";
+import { getSiteContent } from "@/lib/site-content";
 
 export const metadata: Metadata = {
   title: "Solar FAQs: Inverters, Batteries, Ordering, Delivery & Warranty",
@@ -11,11 +11,12 @@ export const metadata: Metadata = {
   alternates: { canonical: "/faq" },
 };
 
-export default function FaqPage() {
-  const groups = [...new Set(FAQS.map((f) => f.group))];
+export default async function FaqPage() {
+  const { faqs } = await getSiteContent();
+  const groups = [...new Set(faqs.map((f) => f.group))];
   return (
     <>
-      <PageHero eyebrow="FAQS" title="Questions, answered." intro="Can't find what you're looking for? Our team is a message away." crumbs={[{ name: "FAQs" }]} />
+      <PageHero title="Questions, answered." intro="Can't find what you're looking for? Our team is a message away." crumbs={[{ name: "FAQs" }]} />
       <section className="section-tight">
         <div className="page-shell faq-layout">
           <nav className="faq-nav" aria-label="FAQ topics">
@@ -29,7 +30,7 @@ export default function FaqPage() {
             {groups.map((g) => (
               <div key={g} className="faq-group" id={g.toLowerCase().replace(/[^a-z]+/g, "-")}>
                 <h2>{g}</h2>
-                {FAQS.filter((f) => f.group === g).map((f) => (
+                {faqs.filter((f) => f.group === g).map((f) => (
                   <details key={f.q} id={f.id} className="faq-item">
                     <summary>{f.q}</summary>
                     <p>{f.a}</p>
@@ -50,7 +51,7 @@ export default function FaqPage() {
         data={{
           "@context": "https://schema.org",
           "@type": "FAQPage",
-          mainEntity: FAQS.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+          mainEntity: faqs.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
         }}
       />
     </>

@@ -1,7 +1,9 @@
 import "server-only";
 import { connection } from "next/server";
 import { db } from "./db";
+import { currentBrand } from "./brand";
 import { DEFAULT_SETTINGS } from "./seed";
+import type { CalcProduct } from "./sizing";
 
 /* ------------------------------------------------------------------ types */
 
@@ -15,6 +17,11 @@ export interface Category {
   description: string;
   seoIntro: string;
   productCount?: number;
+  minPowerKw: number | null;
+  maxPowerKw: number | null;
+  minCapacityKwh: number | null;
+  maxCapacityKwh: number | null;
+  fromKobo: number | null;
 }
 
 export interface Product {
@@ -111,6 +118,8 @@ const json = <T>(v: unknown, fallback: T): T => {
   }
 };
 
+const nullable = (v: unknown) => (v == null ? null : Number(v));
+
 /* ---------------------------------------------------------------- mappers */
 
 function toProduct(r: Row): Product {
@@ -159,7 +168,7 @@ function toPost(r: Row): Post {
     body: String(r.body),
     category: String(r.category),
     coverImage: String(r.cover_image ?? ""),
-    author: String(r.author),
+    author: currentBrand(String(r.author)),
     published: Boolean(r.published),
     publishedAt: String(r.published_at),
     updatedAt: String(r.updated_at),
@@ -191,6 +200,7 @@ export async function getSettings(): Promise<Settings> {
   const rows = await db().prepare("SELECT key, value FROM settings WHERE left(key, 1) <> '_'").all() as Row[];
   const out = { ...DEFAULT_SETTINGS };
   for (const r of rows) out[String(r.key)] = String(r.value);
+  out.brand_name = currentBrand(out.brand_name);
   return out;
 }
 
@@ -200,8 +210,11 @@ export async function getCategories(): Promise<Category[]> {
   await connection();
   const rows = await db()
     .prepare(
-      `SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.published = 1) AS product_count
-       FROM categories c ORDER BY c.sort, c.name`,
+      `SELECT c.*, COUNT(p.id) AS product_count,
+         MIN(p.power_kw) AS min_kw, MAX(p.power_kw) AS max_kw, MIN(p.capacity_kwh) AS min_kwh, MAX(p.capacity_kwh) AS max_kwh,
+         MIN(p.price_kobo) FILTER (WHERE p.show_price = 1) AS from_kobo
+       FROM categories c LEFT JOIN products p ON p.category_id = c.id AND p.published = 1
+       GROUP BY c.id ORDER BY c.sort, c.name`,
     )
     .all() as Row[];
   return rows.map((r) => ({
@@ -212,6 +225,11 @@ export async function getCategories(): Promise<Category[]> {
     description: String(r.description),
     seoIntro: String(r.seo_intro),
     productCount: Number(r.product_count),
+    minPowerKw: nullable(r.min_kw),
+    maxPowerKw: nullable(r.max_kw),
+    minCapacityKwh: nullable(r.min_kwh),
+    maxCapacityKwh: nullable(r.max_kwh),
+    fromKobo: nullable(r.from_kobo),
   }));
 }
 
@@ -295,6 +313,24 @@ export async function getProducts(f: ProductFilters = {}): Promise<Product[]> {
 
   const sql = `${PRODUCT_SELECT} ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${order}`;
   return (await db().prepare(sql).all(...args) as Row[]).map(toProduct);
+}
+
+/** The products a system can be built from, with only the fields the sizing tools need. */
+export function toCalcProducts(products: Product[]): CalcProduct[] {
+  return products
+    .filter((p) => ["inverters", "lithium-batteries", "solar-panels"].includes(p.categorySlug))
+    .map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      category: p.categorySlug,
+      powerKw: p.powerKw,
+      capacityKwh: p.capacityKwh,
+      voltage: p.voltage,
+      type: p.productType,
+      priceKobo: p.showPrice ? p.priceKobo : null,
+      purchasable: p.showPrice && p.priceKobo != null && p.stockStatus !== "out_of_stock",
+    }));
 }
 
 export async function getProductBySlug(slug: string): Promise<Product | null> {

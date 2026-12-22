@@ -1,66 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { formatNaira } from "@/lib/format";
-import { useCart } from "./cart";
+import { CartNotices, useCart, useFreshCart } from "./cart";
 import { ArrowIcon, MinusIcon, PlusIcon, TrashIcon } from "./icons";
 import { ProductArt } from "./ProductArt";
 
-interface Fresh {
-  id: number;
-  priceKobo: number | null;
-  stockStatus: string;
-  stockQty: number | null;
-  name: string;
-}
-
 export function CartView({ deliveryNote }: { deliveryNote: string }) {
-  const { lines, ready, setQty, remove, subtotalKobo, replace } = useCart();
-  const [notices, setNotices] = useState<string[]>([]);
-
-  // Refresh prices and availability from the server so the cart never shows stale prices.
-  useEffect(() => {
-    if (!ready || !lines.length) return;
-    const ids = lines.map((l) => l.productId).join(",");
-    let cancelled = false;
-    fetch(`/api/products?ids=${ids}`)
-      .then((r) => r.json())
-      .then(({ products }: { products: Fresh[] }) => {
-        if (cancelled) return;
-        const map = new Map(products.map((p) => [p.id, p]));
-        const msgs: string[] = [];
-        const next = lines.flatMap((l) => {
-          const p = map.get(l.productId);
-          if (!p || p.priceKobo == null || p.stockStatus === "out_of_stock") {
-            msgs.push(`${l.name} is no longer available online and was removed. Request a quote for it instead.`);
-            return [];
-          }
-          let qty = l.qty;
-          if (p.stockQty != null && qty > p.stockQty) {
-            qty = Math.max(1, p.stockQty);
-            msgs.push(`Only ${p.stockQty} × ${p.name} available. Quantity updated.`);
-          }
-          if (p.priceKobo !== l.priceKobo) msgs.push(`The price of ${p.name} has been updated.`);
-          return [{ ...l, name: p.name, priceKobo: p.priceKobo, qty }];
-        });
-        if (msgs.length) {
-          setNotices(msgs);
-          replace(next);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh once per page load
-  }, [ready]);
+  const { lines, ready, setQty, remove, subtotalKobo } = useCart();
+  const { notices } = useFreshCart();
 
   if (!ready) return <div className="cart-loading" aria-busy="true" />;
 
   if (!lines.length) {
     return (
       <div className="empty-state">
+        <CartNotices notices={notices} />
         <h2>Your cart is empty.</h2>
         <p>Browse inverters, batteries and panels, or let us size a complete system for you.</p>
         <div className="hero-actions">
@@ -78,13 +33,7 @@ export function CartView({ deliveryNote }: { deliveryNote: string }) {
   return (
     <div className="cart-layout">
       <div>
-        {notices.length > 0 && (
-          <div className="notice notice-warn" role="status">
-            {notices.map((n) => (
-              <p key={n}>{n}</p>
-            ))}
-          </div>
-        )}
+        <CartNotices notices={notices} />
         <ul className="cart-lines">
           {lines.map((l) => (
             <li key={l.productId}>

@@ -6,6 +6,7 @@ import { getSettings } from "./data";
 import { formatNaira } from "./format";
 import { escape, mailLayout, rowsTable, sendMail } from "./mail";
 import { absoluteUrl } from "./site";
+import { holdOrderStock, releaseOrderStock, releaseStaleStock, StockError, takeStock } from "./stock";
 import type { EnquiryInput, OrderInput } from "./validation";
 
 export const ORDER_STATUSES = {
@@ -83,7 +84,7 @@ export async function createEnquiry(input: EnquiryInput, attachment = "") {
     subject: `New ${label.toLowerCase()} from ${input.name}${input.state ? ` (${input.state})` : ""}`,
     html: mailLayout(
       `New ${label.toLowerCase()}`,
-      `${rowsTable(rows)}<p style="margin-top:18px"><a href="${absoluteUrl(`/admin/enquiries/${id}`)}" style="background:#2e694d;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open in admin</a></p>`,
+      `${rowsTable(rows)}<p style="margin-top:18px"><a href="${absoluteUrl(`/admin/enquiries/${id}`)}" style="background:#1b6b4a;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open in admin</a></p>`,
       settings.brand_name,
     ),
     replyTo: input.email || undefined,
@@ -114,6 +115,7 @@ function newOrderRef() {
 }
 
 export class OrderError extends Error {}
+export class PriceChangedError extends OrderError {}
 
 interface PricedLine {
   productId: number;
@@ -127,13 +129,15 @@ interface PricedLine {
  * never from the browser, so a customer cannot change what they pay.
  */
 export async function createOrder(input: OrderInput) {
+  await releaseStaleStock({ force: true });
   return transaction(async () => {
     const conn = db();
     const lines: PricedLine[] = [];
     const merged = new Map<number, number>();
     for (const i of input.items) merged.set(i.productId, (merged.get(i.productId) ?? 0) + i.qty);
 
-    for (const [productId, qty] of merged) {
+    // Always lock products in the same order, so two orders for the same products can't block each other.
+    for (const [productId, qty] of [...merged].sort((a, b) => a[0] - b[0])) {
       // FOR UPDATE locks the product row so two people can't buy the last unit at the same time.
       const p = (await conn
         .prepare(
@@ -150,6 +154,8 @@ export async function createOrder(input: OrderInput) {
     }
 
     const subtotal = lines.reduce((s, l) => s + l.unitKobo * l.qty, 0);
+    if (input.expectedTotalKobo != null && input.expectedTotalKobo !== subtotal)
+      throw new PriceChangedError("Some prices have changed since you added these products. Please check the new total, then place your order again.");
     const ref = newOrderRef();
     const notes = [input.installation ? "Customer would like installation support." : "", input.notes]
       .filter(Boolean)
@@ -175,17 +181,11 @@ export async function createOrder(input: OrderInput) {
       );
     const orderId = Number(r.lastInsertRowid);
     const insertItem = conn.prepare(
-      "INSERT INTO order_items (order_id, product_id, name, unit_price_kobo, qty) VALUES (?,?,?,?,?)",
-    );
-    const decrement = conn.prepare(
-      `UPDATE products SET stock_qty = stock_qty - ?,
-         stock_status = CASE WHEN stock_qty - ? <= 0 THEN 'out_of_stock' WHEN stock_qty - ? <= 3 THEN 'low_stock' ELSE stock_status END,
-         updated_at = now()
-       WHERE id = ? AND stock_qty IS NOT NULL`,
+      "INSERT INTO order_items (order_id, product_id, name, unit_price_kobo, qty, held_qty) VALUES (?,?,?,?,?,?)",
     );
     for (const l of lines) {
-      await insertItem.run(orderId, l.productId, l.name, l.unitKobo, l.qty);
-      await decrement.run(l.qty, l.qty, l.qty, l.productId);
+      const held = (await takeStock(l.productId, l.qty)) ? l.qty : 0;
+      await insertItem.run(orderId, l.productId, l.name, l.unitKobo, l.qty, held);
     }
     return { id: orderId, ref, subtotal, lines };
   });
@@ -210,6 +210,10 @@ export interface OrderRecord {
   subtotalKobo: number;
   deliveryKobo: number | null;
   totalKobo: number;
+  /** Money actually received so far. */
+  amountPaidKobo: number;
+  /** What the customer still has to pay. */
+  balanceKobo: number;
   createdAt: string;
   updatedAt: string;
   items: { productId: number | null; name: string; unitPriceKobo: number; qty: number; slug?: string }[];
@@ -245,6 +249,8 @@ export async function getOrder(where: { ref?: string; id?: number }): Promise<Or
     subtotalKobo: Number(r.subtotal_kobo),
     deliveryKobo: r.delivery_kobo == null ? null : Number(r.delivery_kobo),
     totalKobo: Number(r.total_kobo),
+    amountPaidKobo: Number(r.amount_paid_kobo),
+    balanceKobo: Math.max(0, Number(r.total_kobo) - Number(r.amount_paid_kobo)),
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),
     items: items.map((i) => ({
@@ -262,9 +268,20 @@ export async function orderAccessToken(ref: string) {
   return crypto.createHmac("sha256", await sessionSecret()).update(`order:${ref}`).digest("base64url").slice(0, 22);
 }
 
+export async function validOrderToken(ref: string, token: string) {
+  const given = Buffer.from(token);
+  const expected = Buffer.from(await orderAccessToken(ref));
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected);
+}
+
+/** Compares phone numbers however they were typed: 0803…, 803…, +234 803…, +234 0803… and 00234 803… all match. */
 export function phonesMatch(a: string, b: string) {
-  const norm = (s: string) => s.replace(/\D/g, "").replace(/^234/, "0").replace(/^(?!0)/, "0");
-  return norm(a) === norm(b);
+  const norm = (s: string) => {
+    const digits = s.replace(/\D/g, "");
+    const local = digits.replace(/^0+/, "").replace(/^234(?=0?\d{10}$)/, "").replace(/^0+/, "");
+    return local.length >= 7 ? local : digits;
+  };
+  return norm(a) !== "" && norm(a) === norm(b);
 }
 
 export async function notifyOrderPlaced(order: OrderRecord) {
@@ -288,7 +305,7 @@ export async function notifyOrderPlaced(order: OrderRecord) {
         ["Delivery", `${order.address}, ${order.city}, ${order.state}`],
         ["Payment", order.paymentMethod === "paystack" ? "Paystack (card / bank / USSD)" : "Bank transfer"],
         ["Notes", order.notes],
-      ])}<p style="margin-top:18px"><a href="${absoluteUrl(`/admin/orders/${order.id}`)}" style="background:#2e694d;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open order</a></p>`,
+      ])}<p style="margin-top:18px"><a href="${absoluteUrl(`/admin/orders/${order.id}`)}" style="background:#1b6b4a;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open order</a></p>`,
       settings.brand_name,
     ),
   });
@@ -312,22 +329,129 @@ export async function notifyOrderPlaced(order: OrderRecord) {
   }
 }
 
+/* -------------------------------------------------------------- payments */
+
+export interface PaymentRecord {
+  id: number;
+  reference: string;
+  method: string;
+  amountKobo: number;
+  note: string;
+  createdAt: string;
+}
+
+/** Money received for an order, newest first. Unfinished card payments are left out. */
+export async function getPayments(orderId: number): Promise<PaymentRecord[]> {
+  const rows = await db().prepare("SELECT * FROM payments WHERE order_id = ? AND status = 'success' ORDER BY id DESC").all(orderId);
+  return rows.map((r) => ({
+    id: Number(r.id),
+    reference: String(r.reference),
+    method: String(r.method),
+    amountKobo: Number(r.amount_kobo),
+    note: String(r.note),
+    createdAt: String(r.created_at),
+  }));
+}
+
+export function paymentStatusFor(paidKobo: number, totalKobo: number) {
+  if (paidKobo <= 0) return "unpaid";
+  return paidKobo >= totalKobo ? "paid" : "part_paid";
+}
+
+/**
+ * Records money received and updates what the customer still owes. Recording the same reference twice
+ * changes nothing, because Paystack tells us about each payment through both the customer's browser and the webhook.
+ */
+export async function recordPayment(orderId: number, p: { reference: string; method: "paystack" | "manual"; amountKobo: number; note?: string }) {
+  await transaction(async () => {
+    const conn = db();
+    const order = await conn.prepare("SELECT * FROM orders WHERE id = ? FOR UPDATE").get(orderId);
+    if (!order) return;
+    const known = await conn.prepare("SELECT status FROM payments WHERE reference = ?").get(p.reference);
+    if (known?.status === "success") return;
+    await conn
+      .prepare(
+        `INSERT INTO payments (order_id, reference, method, status, amount_kobo, note) VALUES (?,?,?,'success',?,?)
+         ON CONFLICT (reference) DO UPDATE SET status = 'success', amount_kobo = excluded.amount_kobo, created_at = now()`,
+      )
+      .run(orderId, p.reference, p.method, p.amountKobo, p.note ?? "");
+
+    const paid = Number(order.amount_paid_kobo) + p.amountKobo;
+    const paymentStatus = paymentStatusFor(paid, Number(order.total_kobo));
+    const status = order.status === "pending_payment" && paymentStatus === "paid" ? "paid" : String(order.status);
+    let adminNotes = String(order.admin_notes);
+    let released = Number(order.stock_released);
+    if (released && status !== "cancelled") {
+      // The items went back on sale while the order was unpaid. Reserve what is left and tell staff if it isn't enough.
+      const short = await holdOrderStock(orderId, { partial: true });
+      released = 0;
+      if (short.length) adminNotes = `${adminNotes}\nStock check needed, payment arrived after the items went back on sale: ${short.join("; ")}`.trim();
+    }
+    await conn
+      .prepare(
+        `UPDATE orders SET amount_paid_kobo = ?, payment_status = ?, payment_reference = ?, status = ?, stock_released = ?,
+           admin_notes = ?, updated_at = now() WHERE id = ?`,
+      )
+      .run(paid, paymentStatus, p.reference, status, released, adminNotes, orderId);
+  });
+}
+
+/** Saves staff changes to an order and keeps its total, payment status and reserved stock in step. */
+export async function updateOrderDetails(id: number, input: { status: string; deliveryKobo: number | null; adminNotes: string }) {
+  return transaction(async () => {
+    const conn = db();
+    const order = await conn.prepare("SELECT * FROM orders WHERE id = ? FOR UPDATE").get(id);
+    if (!order) return null;
+    const before = String(order.status);
+    const total = Number(order.subtotal_kobo) + (input.deliveryKobo ?? 0);
+    const paymentStatus = paymentStatusFor(Number(order.amount_paid_kobo), total);
+    let status = input.status in ORDER_STATUSES ? input.status : before;
+    if (status === "pending_payment" && paymentStatus === "paid") status = "paid";
+
+    let released = Number(order.stock_released);
+    if (status === "cancelled") {
+      if (!released) await releaseOrderStock(id);
+      released = 1;
+    } else if (released && (before === "cancelled" || status !== "pending_payment")) {
+      try {
+        await holdOrderStock(id);
+      } catch (e) {
+        if (e instanceof StockError) throw new OrderError(`${e.message} Update the stock first, then change this order.`);
+        throw e;
+      }
+      released = 0;
+    }
+    await conn
+      .prepare(
+        `UPDATE orders SET status = ?, delivery_kobo = ?, total_kobo = ?, payment_status = ?, stock_released = ?, admin_notes = ?,
+           updated_at = now() WHERE id = ?`,
+      )
+      .run(status, input.deliveryKobo, total, paymentStatus, released, input.adminNotes, id);
+    return { ref: String(order.ref), status };
+  });
+}
+
 /* -------------------------------------------------------------- paystack */
 
 export function paystackEnabled() {
   return Boolean(process.env.PAYSTACK_SECRET_KEY);
 }
 
+/** Starts a card payment for whatever is still owed and returns the Paystack page to send the customer to. */
 export async function paystackInitialize(order: OrderRecord) {
   const key = process.env.PAYSTACK_SECRET_KEY;
   if (!key) throw new OrderError("Online payment is not available right now.");
+  if (!order.email) throw new OrderError("Online payment needs an email address. Please contact us to add one to this order.");
   const reference = `${order.ref}-${crypto.randomBytes(3).toString("hex")}`;
+  await db()
+    .prepare("INSERT INTO payments (order_id, reference, method, amount_kobo) VALUES (?,?,'paystack',?)")
+    .run(order.id, reference, order.balanceKobo);
   const res = await fetch("https://api.paystack.co/transaction/initialize", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       email: order.email,
-      amount: order.totalKobo,
+      amount: order.balanceKobo,
       currency: "NGN",
       reference,
       callback_url: absoluteUrl(`/api/payments/paystack/callback`),
@@ -340,45 +464,34 @@ export async function paystackInitialize(order: OrderRecord) {
   return data.data.authorization_url;
 }
 
-/** Confirms a Paystack payment directly with Paystack and marks the order paid if the amount matches. */
-export async function paystackVerify(reference: string): Promise<OrderRecord | null> {
+/** Checks a payment directly with Paystack and records the amount that was really received. */
+export async function paystackVerify(reference: string): Promise<{ order: OrderRecord; success: boolean } | null> {
   const key = process.env.PAYSTACK_SECRET_KEY;
   if (!key || !/^[A-Za-z0-9-]{6,80}$/.test(reference)) return null;
+  const row = await db().prepare("SELECT order_id FROM payments WHERE reference = ? AND method = 'paystack'").get(reference);
+  if (!row) return null;
+  const orderId = Number(row.order_id);
   const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
     headers: { Authorization: `Bearer ${key}` },
     cache: "no-store",
   });
+  if (res.status >= 500) throw new Error(`Paystack verify failed (${res.status})`);
   const data = (await res.json()) as {
     status: boolean;
     data?: { status: string; amount: number; currency: string; reference: string };
   };
-  const row = await db().prepare("SELECT id FROM orders WHERE payment_reference = ?").get(reference) as
-    | { id: number }
-    | undefined;
-  if (!row) return null;
-  const order = await getOrder({ id: Number(row.id) });
-  if (!order) return null;
-  if (
-    data.status &&
-    data.data?.status === "success" &&
-    data.data.currency === "NGN" &&
-    data.data.amount >= order.totalKobo &&
-    order.paymentStatus !== "paid"
-  ) {
-    await markOrderPaid(order.id, reference);
-    return getOrder({ id: order.id });
-  }
-  return order;
+  const success = Boolean(data.status && data.data?.status === "success" && data.data.currency === "NGN" && data.data.amount > 0);
+  if (success) await recordPayment(orderId, { reference, method: "paystack", amountKobo: data.data!.amount });
+  const order = await getOrder({ id: orderId });
+  return order ? { order, success } : null;
 }
 
-export async function markOrderPaid(orderId: number, reference: string) {
-  await db()
-    .prepare(
-      `UPDATE orders SET payment_status = 'paid', payment_reference = ?,
-        status = CASE WHEN status = 'pending_payment' THEN 'paid' ELSE status END, updated_at = now()
-       WHERE id = ?`,
-    )
-    .run(reference, orderId);
+/** Looks for finished card payments we haven't heard about yet, so nobody is asked to pay twice. */
+export async function settlePendingPayments(orderId: number) {
+  const rows = await db()
+    .prepare("SELECT reference FROM payments WHERE order_id = ? AND method = 'paystack' AND status = 'pending' ORDER BY id DESC LIMIT 5")
+    .all(orderId);
+  for (const r of rows) await paystackVerify(String(r.reference));
 }
 
 export function verifyPaystackSignature(rawBody: string, signature: string | null) {

@@ -1,6 +1,6 @@
 export function GET() {
   return Response.json({
-    name: "Elhai Energy API",
+    name: "Elhai Enterprise API",
     endpoints: {
       health: "GET /api/health",
       products: "GET /api/products?category=&q=&ids=",

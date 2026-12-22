@@ -4,7 +4,7 @@ import { TrackOrderForm } from "@/components/TrackOrderForm";
 
 export const metadata: Metadata = {
   title: "Track your order",
-  description: "Check the status of your Elhai Energy order with your order number and phone number.",
+  description: "Check the status of your Elhai Enterprise order with your order number and phone number.",
   alternates: { canonical: "/orders/track" },
 };
 
